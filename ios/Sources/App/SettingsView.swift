@@ -108,7 +108,7 @@ struct SettingsView: View {
                         ProgressView()
                     }
                     HStack {
-                        Text("Downloading virtio-win ISO")
+                        Text("Downloading Windows guest tools")
                         Spacer()
                         if vm.driverDownloadTotalBytes > 0 {
                             Text("\(ByteCountFormatter.string(fromByteCount: vm.driverDownloadBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: vm.driverDownloadTotalBytes, countStyle: .file))")
@@ -124,7 +124,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Button(vm.downloadingDriverMedia ? "Downloading…" : "Download virtio-win ISO") {
+            Button(vm.downloadingDriverMedia ? "Downloading…" : "Download Windows guest tools") {
                 vm.downloadNetworkDriverMedia()
             }
             .disabled(!canChangeDriverMedia || vm.downloadingDriverMedia || vm.importingDriverMedia)
@@ -142,7 +142,7 @@ struct SettingsView: View {
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download the virtio-win ISO here or import one from Files. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
+            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download UTM's Windows guest tools ISO here or import a driver ISO from Files. It appears in Windows as a USB CD; install the NetKVM driver from Device Manager, then restart Windows. Changes apply on the next start.")
         }
     }
 

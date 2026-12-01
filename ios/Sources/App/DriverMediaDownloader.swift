@@ -136,7 +136,7 @@ final class DriverMediaDownloader: NSObject, URLSessionDownloadDelegate {
     }
 
     private static let downloadURL = URL(
-        string: "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/latest-virtio/virtio-win.iso"
+        string: "https://getutm.app/downloads/utm-guest-tools-3d-latest.iso"
     )!
 }
 
