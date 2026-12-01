@@ -196,7 +196,7 @@ struct GuideView: View {
         ("Get Windows 11 for ARM64",
          "Download the ARM64 installer from Microsoft on a Mac or PC. Use your own licence."),
         ("Build the disk image on a computer",
-         "The repository's scripts/provision_windows_arm64.py installs Windows into a raw disk image, windows11.img, with the network driver added. scripts/optimize_windows_lite.py is optional and trims background services so Windows idles with less memory."),
+         "The repository's scripts/provision_windows_arm64.py installs Windows into a raw disk image, windows11.img. To enable networking, import a virtio-win ISO in Settings › Network and install the NetKVM driver in Windows. scripts/optimize_windows_lite.py is optional and trims background services so Windows idles with less memory."),
         ("Pack it (optional)",
          "build/hvsparse pack windows11.img windows11.hvsparse skips the empty space, so the transfer is much smaller. Caterpillar unpacks it on first start."),
         ("Copy it to this device",

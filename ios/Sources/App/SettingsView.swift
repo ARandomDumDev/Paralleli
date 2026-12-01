@@ -1,24 +1,40 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var vm: VMController
     @ObservedObject var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
+    @State private var showDriverMediaImporter = false
 
     private var running: Bool { vm.phase == .running }
+    private var canChangeDriverMedia: Bool { vm.phase != .running && vm.phase != .starting }
+    private var isoType: UTType { UTType(filenameExtension: "iso") ?? .item }
 
     var body: some View {
         NavigationStack {
             Form {
                 display
                 machine
+                network
                 input
                 general
                 about
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .fileImporter(isPresented: $showDriverMediaImporter, allowedContentTypes: [isoType]) { result in
+                if case .success(let url) = result { vm.importNetworkDriverMedia(from: url) }
+            }
+            .alert("Could not import driver media", isPresented: Binding(
+                get: { vm.importError != nil },
+                set: { if !$0 { vm.importError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(vm.importError ?? "")
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -78,6 +94,27 @@ struct SettingsView: View {
             Text("Machine")
         } footer: {
             Text("Automatic gives Windows as much memory as the device can spare. Applies the next time Windows starts.")
+        }
+    }
+
+    private var network: some View {
+        Section {
+            LabeledContent("Driver disc", value: vm.hasDriverMedia ? "Ready" : "Not added")
+            Button(vm.importingDriverMedia ? "Importing…" :
+                    vm.hasDriverMedia ? "Replace virtio-win ISO" : "Import virtio-win ISO") {
+                showDriverMediaImporter = true
+            }
+            .disabled(!canChangeDriverMedia || vm.importingDriverMedia)
+            if vm.hasDriverMedia {
+                Button("Remove driver disc", role: .destructive) {
+                    vm.removeNetworkDriverMedia()
+                }
+                .disabled(!canChangeDriverMedia || vm.importingDriverMedia)
+            }
+        } header: {
+            Text("Network")
+        } footer: {
+            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. If Windows has no network device, import the virtio-win ISO here. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
         }
     }
 

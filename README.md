@@ -5,7 +5,8 @@ Windows 11 on ARM, running on an iPhone or iPad.
 Paralleli is a fork of [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The
 engine is the same: its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows
 boots on (UEFI, ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. What Paralleli
-changes is everything around it: it’s faster, and it supports WiFi.
+changes is everything around it: it’s faster, and Windows can use the device’s Wi-Fi or cellular
+connection through a virtual Ethernet adapter.
 
 > Caterpillar does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
@@ -13,7 +14,7 @@ changes is everything around it: it’s faster, and it supports WiFi.
 
 ## What is different from Caterpillar
 - Faster speed
-- WiFi support
+- Internet through the device’s Wi-Fi or cellular connection (Windows sees virtual Ethernet)
 - working about screen more accurate
 
 **Touch gestures**
@@ -93,6 +94,14 @@ as long as Windows is on a GPT disk and was not encrypted with BitLocker.
 `http://10.0.2.4/` (WebDAV). Open that address in a browser inside Windows to download files, or map it
 as a network drive: `net use Z: \\10.0.2.4\DavWWWRoot`. Mapping needs Windows' WebClient service,
 which a trimmed-down image may have turned off.
+
+### Network driver
+
+Windows needs the NetKVM driver for Paralleli's virtual Ethernet adapter. In **Settings › Network**,
+import the `virtio-win.iso` from the virtio-win project. Windows sees it as a USB CD-ROM; in Device
+Manager, update the network controller's driver and browse the CD with subfolders included. Select
+the NetKVM driver for Windows 11 ARM64, then restart Windows. The device's connected network is
+shared automatically; Windows does not scan for or select the device's Wi-Fi network.
 
 ### The display driver
 

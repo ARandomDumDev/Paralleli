@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "machine.h"
 
@@ -46,6 +49,10 @@ enum { CC_SUCCESS = 1, CC_TRB_ERROR = 5, CC_STALL = 6, CC_SLOTS_FULL = 9, CC_SHO
 #define SPEED_FULL 1
 
 #define HID_DCI_IN 3 /* endpoint 1 IN */
+#define MSC_DCI_OUT 2 /* endpoint 1 OUT */
+#define MSC_DCI_IN 3  /* endpoint 1 IN */
+#define MSC_BLOCK_SIZE 2048
+#define MSC_MAX_TRANSFER 131072
 
 /* ---- Port 1: USB HID 1.11 Boot Keyboard ---- */
 
@@ -124,6 +131,20 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
+/* USB Mass Storage Bulk-Only Transport, exposed as a read-only CD-ROM. */
+static const uint8_t msc_device_desc[18] = {
+    18, 1, 0x00, 0x02, 0, 0, 0, 64,
+    0xf4, 0x1a, 0x01, 0x10,
+    0x00, 0x01, 1, 2, 3, 1,
+};
+
+static const uint8_t msc_config_desc[32] = {
+    9, 2, 32, 0, 1, 1, 0, 0x80, 50,
+    9, 4, 0, 0, 2, 8, 6, 0x50, 0,
+    7, 5, 0x02, 2, 0, 2, 0, /* bulk OUT, 512-byte packets */
+    7, 5, 0x81, 2, 0, 2, 0, /* bulk IN, 512-byte packets */
+};
+
 static const char *const strings[] = {
     NULL,
     "WindowsiOS",
@@ -131,6 +152,13 @@ static const char *const strings[] = {
     "KBD01",
     "WindowsiOS USB Tablet",
     "TAB01",
+};
+
+static const char *const msc_strings[] = {
+    NULL,
+    "Paralleli",
+    "Windows Drivers",
+    "DRIVER01",
 };
 
 static int xlog(void) {
@@ -151,6 +179,232 @@ static uint32_t rd32(HvXhci *x, uint64_t pa) {
     uint32_t v;
     rd(x, pa, &v, 4);
     return v;
+}
+
+static uint32_t le32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void put_le32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static uint32_t be32(const uint8_t *p) {
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+static uint16_t be16(const uint8_t *p) {
+    return (uint16_t)((uint16_t)p[0] << 8 | p[1]);
+}
+
+static void put_be16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+static void put_be32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static void msc_set_sense(HvXhci *x, uint8_t key, uint8_t asc, uint8_t ascq) {
+    x->msc_sense_key = key;
+    x->msc_sense_asc = asc;
+    x->msc_sense_ascq = ascq;
+}
+
+static void msc_finish_command(HvXhci *x, uint8_t status) {
+    x->msc_csw[0] = 'U';
+    x->msc_csw[1] = 'S';
+    x->msc_csw[2] = 'B';
+    x->msc_csw[3] = 'S';
+    memcpy(x->msc_csw + 4, x->cbw + 4, 4);
+    put_le32(x->msc_csw + 8, x->msc_residue);
+    x->msc_csw[12] = status;
+    x->msc_csw_pending = 1;
+}
+
+static void msc_set_data(HvXhci *x, const uint8_t *data, uint32_t len) {
+    uint32_t expected = le32(x->cbw + 8);
+    if (len > expected) len = expected;
+    if (len > sizeof x->msc_data) len = sizeof x->msc_data;
+    memcpy(x->msc_data, data, len);
+    x->msc_data_len = len;
+    x->msc_data_off = 0;
+}
+
+static void msc_command(HvXhci *x) {
+    const uint8_t *cdb = x->cbw + 15;
+    uint8_t response[64] = {0};
+    uint32_t expected = le32(x->cbw + 8);
+    uint8_t status = 0;
+
+    x->msc_data_len = x->msc_data_off = 0;
+    x->msc_read_left = 0;
+    x->msc_read_offset = 0;
+    x->msc_residue = expected;
+
+    switch (cdb[0]) {
+    case 0x00: /* TEST UNIT READY */
+    case 0x1b: /* START STOP UNIT */
+    case 0x1e: /* PREVENT/ALLOW MEDIUM REMOVAL */
+    case 0x35: /* SYNCHRONIZE CACHE(10) */
+        break;
+    case 0x03: /* REQUEST SENSE */
+        response[0] = 0x70;
+        response[2] = x->msc_sense_key;
+        response[7] = 10;
+        response[12] = x->msc_sense_asc;
+        response[13] = x->msc_sense_ascq;
+        msc_set_data(x, response, 18);
+        msc_set_sense(x, 0, 0, 0);
+        break;
+    case 0x12: /* INQUIRY */
+        response[0] = 0x05; /* CD/DVD device */
+        response[1] = 0x80; /* removable */
+        response[2] = 0x05;
+        response[3] = 0x02;
+        response[4] = 31;
+        memcpy(response + 8, "PARALLEL", 8);
+        memcpy(response + 16, "Driver Media    ", 16);
+        memcpy(response + 32, "1.0 ", 4);
+        msc_set_data(x, response, 36);
+        break;
+    case 0x1a: /* MODE SENSE(6) */
+        response[0] = 3;
+        response[2] = 0x80; /* read-only */
+        msc_set_data(x, response, 4);
+        break;
+    case 0x5a: /* MODE SENSE(10) */
+        response[1] = 6;
+        response[3] = 0x80; /* read-only */
+        msc_set_data(x, response, 8);
+        break;
+    case 0x25: { /* READ CAPACITY(10) */
+        uint64_t blocks = x->media_size / MSC_BLOCK_SIZE;
+        put_be32(response, blocks ? (blocks - 1 > UINT32_MAX ? UINT32_MAX : (uint32_t)(blocks - 1)) : 0);
+        put_be32(response + 4, MSC_BLOCK_SIZE);
+        msc_set_data(x, response, 8);
+        break;
+    }
+    case 0x28: /* READ(10) */
+    case 0xa8: { /* READ(12) */
+        uint64_t lba = be32(cdb + 2);
+        uint64_t blocks = cdb[0] == 0x28 ? be16(cdb + 7) : be32(cdb + 6);
+        uint64_t offset = lba * MSC_BLOCK_SIZE;
+        uint64_t bytes = blocks * MSC_BLOCK_SIZE;
+        if (!(x->cbw[12] & 0x80) || offset > x->media_size || bytes > x->media_size - offset) {
+            msc_set_sense(x, 5, 0x21, 0);
+            status = 1;
+        } else {
+            x->msc_read_offset = offset;
+            x->msc_read_left = bytes < expected ? bytes : expected;
+        }
+        break;
+    }
+    case 0x43: { /* READ TOC */
+        uint8_t toc[20] = {0};
+        put_be16(toc, 18);
+        toc[2] = 1;
+        toc[3] = 1;
+        toc[5] = 0x14;
+        toc[6] = 1;
+        toc[13] = 0x14;
+        toc[14] = 0xaa;
+        uint64_t blocks = x->media_size / MSC_BLOCK_SIZE;
+        put_be32(toc + 16, blocks > UINT32_MAX ? UINT32_MAX : (uint32_t)blocks);
+        msc_set_data(x, toc, sizeof toc);
+        break;
+    }
+    case 0x51: /* READ DISC INFORMATION */
+        put_be16(response, 32);
+        response[2] = 0x0a; /* disc and last session finalized */
+        response[3] = 1;
+        response[4] = 1;
+        response[5] = 1;
+        response[6] = 1;
+        msc_set_data(x, response, 34);
+        break;
+    case 0x46: /* GET CONFIGURATION */
+        put_be32(response, 4);
+        put_be16(response + 6, 0x0008); /* CD-ROM profile */
+        msc_set_data(x, response, 8);
+        break;
+    default:
+        msc_set_sense(x, 5, 0x20, 0);
+        status = 1;
+        break;
+    }
+    msc_finish_command(x, status);
+}
+
+static void msc_receive_cbw(HvXhci *x, const uint8_t *data, uint32_t len) {
+    if (x->cbw_len + len > sizeof x->cbw) {
+        x->cbw_len = 0;
+        return;
+    }
+    memcpy(x->cbw + x->cbw_len, data, len);
+    x->cbw_len += len;
+    if (x->cbw_len == sizeof x->cbw) {
+        if (le32(x->cbw) == 0x43425355 && x->cbw[14] >= 1 && x->cbw[14] <= 16) {
+            msc_command(x);
+        } else {
+            x->cbw_len = 0;
+        }
+    }
+}
+
+static uint32_t msc_send_data(HvXhci *x, uint64_t guest_pa, uint32_t want) {
+    if (x->msc_read_left) {
+        uint32_t n = want;
+        if (n > x->msc_read_left) n = (uint32_t)x->msc_read_left;
+        if (n > MSC_MAX_TRANSFER) n = MSC_MAX_TRANSFER;
+        uint8_t buf[MSC_MAX_TRANSFER];
+        ssize_t got = pread(x->media_fd, buf, n, (off_t)x->msc_read_offset);
+        if (got < 0 || (uint32_t)got != n) {
+            msc_set_sense(x, 3, 0x11, 0);
+            x->msc_csw[12] = 1;
+            x->msc_read_left = 0;
+            put_le32(x->msc_csw + 8, x->msc_residue);
+            return 0;
+        }
+        wr(x, guest_pa, buf, n);
+        x->msc_read_offset += n;
+        x->msc_read_left -= n;
+        x->msc_residue -= n;
+        if (!x->msc_read_left) {
+            memcpy(x->msc_csw + 4, x->cbw + 4, 4);
+            put_le32(x->msc_csw + 8, x->msc_residue);
+        }
+        return n;
+    }
+    if (x->msc_data_off < x->msc_data_len) {
+        uint32_t n = x->msc_data_len - x->msc_data_off;
+        if (n > want) n = want;
+        wr(x, guest_pa, x->msc_data + x->msc_data_off, n);
+        x->msc_data_off += n;
+        x->msc_residue -= n;
+        if (x->msc_data_off == x->msc_data_len) {
+            memcpy(x->msc_csw + 4, x->cbw + 4, 4);
+            put_le32(x->msc_csw + 8, x->msc_residue);
+        }
+        return n;
+    }
+    if (x->msc_csw_pending) {
+        uint32_t n = want < sizeof x->msc_csw ? want : (uint32_t)sizeof x->msc_csw;
+        wr(x, guest_pa, x->msc_csw, n);
+        if (n == sizeof x->msc_csw) {
+            x->msc_csw_pending = 0;
+            x->cbw_len = 0;
+        }
+        return n;
+    }
+    return 0;
 }
 
 /* ---- interrupts and the event ring ---- */
@@ -262,10 +516,11 @@ static void set_ep_state(HvXhci *x, int slot, int dci, uint32_t state) {
     wr(x, ctx, &dw0, 4);
 }
 
-/* ---- control requests for Port 1 (Keyboard) and Port 2 (Tablet) ---- */
+/* ---- control requests for the keyboard, tablet, and optional driver CD ---- */
 
 static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *out, int max) {
     int is_tab = sl->port == 2;
+    int is_msc = sl->port == 3;
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
@@ -274,21 +529,25 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     int len = 0;
     uint8_t tmp[128];
 
-    const uint8_t *dev_d = is_tab ? tab_device_desc : kbd_device_desc;
-    const uint8_t *cfg_d = is_tab ? tab_config_desc : kbd_config_desc;
+    const uint8_t *dev_d = is_msc ? msc_device_desc : is_tab ? tab_device_desc : kbd_device_desc;
+    const uint8_t *cfg_d = is_msc ? msc_config_desc : is_tab ? tab_config_desc : kbd_config_desc;
     const uint8_t *rep_d = is_tab ? tab_report_desc : kbd_report_desc;
+    int cfg_d_len = is_msc ? (int)sizeof(msc_config_desc) : (int)sizeof(kbd_config_desc);
     int rep_d_len = is_tab ? (int)sizeof(tab_report_desc) : (int)sizeof(kbd_report_desc);
+    const char *const *device_strings = is_msc ? msc_strings : strings;
+    size_t device_string_count = is_msc ? sizeof msc_strings / sizeof msc_strings[0] :
+                                          sizeof strings / sizeof strings[0];
 
     if (type == 0x80 && req == 6) { /* GET_DESCRIPTOR (device) */
         uint8_t dt = value >> 8, idx = value & 0xff;
         if (dt == 1) src = dev_d, len = 18;
-        else if (dt == 2) src = cfg_d, len = 34;
+        else if (dt == 2) src = cfg_d, len = cfg_d_len;
         else if (dt == 3) {
             if (idx == 0) {
                 tmp[0] = 4, tmp[1] = 3, tmp[2] = 0x09, tmp[3] = 0x04;
                 src = tmp, len = 4;
-            } else if (idx < sizeof strings / sizeof strings[0]) {
-                const char *s = strings[idx];
+            } else if (idx < device_string_count) {
+                const char *s = device_strings[idx];
                 int n = (int)strlen(s);
                 tmp[0] = (uint8_t)(2 + 2 * n), tmp[1] = 3;
                 for (int i = 0; i < n; i++) tmp[2 + 2 * i] = (uint8_t)s[i], tmp[3 + 2 * i] = 0;
@@ -296,6 +555,7 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
             } else return -1;
         } else return -1;
     } else if (type == 0x81 && req == 6) { /* GET_DESCRIPTOR (interface): HID, report */
+        if (is_msc) return -1;
         if ((value >> 8) == 0x22) src = rep_d, len = rep_d_len;
         else if ((value >> 8) == 0x21) src = cfg_d + 18, len = 9;
         else return -1;
@@ -307,6 +567,15 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         src = tmp, len = 1;
     } else if (type == 0x00 && req == 9) { /* SET_CONFIGURATION */
         sl->configured = value & 0xff;
+        return 0;
+    } else if (is_msc && type == 0xa1 && req == 0xfe) { /* GET_MAX_LUN */
+        tmp[0] = 0;
+        src = tmp, len = 1;
+    } else if (is_msc && type == 0x21 && req == 0xff) { /* MASS_STORAGE_RESET */
+        x->cbw_len = 0;
+        x->msc_data_len = x->msc_data_off = 0;
+        x->msc_read_left = 0;
+        x->msc_csw_pending = 0;
         return 0;
     } else if (type == 0x81 && req == 10) { /* GET_INTERFACE */
         tmp[0] = 0;
@@ -471,6 +740,80 @@ static int deliver_hid_in(HvXhci *x, int slot, const uint8_t *report, uint32_t r
     return 0;
 }
 
+static void run_msc_in(HvXhci *x, int slot) {
+    HvXhciRing *r = &x->slots[slot].ep[MSC_DCI_IN];
+    uint32_t trb[4];
+    uint64_t at;
+    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
+        int type = (trb[3] >> 10) & 0x3f;
+        int ioc = (trb[3] >> 5) & 1;
+        int ch = (trb[3] >> 4) & 1;
+        int isp = (trb[3] >> 2) & 1;
+        if (type == TRB_EVENT_DATA) {
+            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+            int target = (int)(trb[2] >> 22);
+            ring_advance(r);
+            if (ioc) transfer_event_ed(x, target, ev, CC_SUCCESS, 0, slot, MSC_DCI_IN);
+            if (!ch) break;
+            continue;
+        }
+        if (type != TRB_NORMAL) {
+            ring_advance(r);
+            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, MSC_DCI_IN);
+            if (!ch) break;
+            continue;
+        }
+        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
+        uint32_t want = trb[2] & 0x1ffff;
+        uint32_t n = msc_send_data(x, buf, want);
+        int short_packet = n < want;
+        ring_advance(r);
+        if (ioc || (isp && short_packet))
+            transfer_event(x, at, short_packet ? CC_SHORT_PACKET : CC_SUCCESS, want - n, slot, MSC_DCI_IN);
+        if (short_packet || !ch) break;
+    }
+}
+
+static void run_msc_out(HvXhci *x, int slot) {
+    HvXhciRing *r = &x->slots[slot].ep[MSC_DCI_OUT];
+    uint32_t trb[4];
+    uint64_t at;
+    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
+        int type = (trb[3] >> 10) & 0x3f;
+        int ioc = (trb[3] >> 5) & 1;
+        int ch = (trb[3] >> 4) & 1;
+        int isp = (trb[3] >> 2) & 1;
+        if (type == TRB_EVENT_DATA) {
+            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+            int target = (int)(trb[2] >> 22);
+            ring_advance(r);
+            if (ioc) transfer_event_ed(x, target, ev, CC_SUCCESS, 0, slot, MSC_DCI_OUT);
+            if (!ch) break;
+            continue;
+        }
+        if (type != TRB_NORMAL) {
+            ring_advance(r);
+            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, MSC_DCI_OUT);
+            if (!ch) break;
+            continue;
+        }
+        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
+        uint32_t want = trb[2] & 0x1ffff;
+        uint8_t data[31];
+        uint32_t n = x->cbw_len < sizeof data ? (uint32_t)sizeof data - x->cbw_len : 0;
+        if (n > want) n = want;
+        if (n) {
+            rd(x, buf, data, n);
+            msc_receive_cbw(x, data, n);
+        }
+        ring_advance(r);
+        int short_packet = n < want;
+        if (ioc || (isp && short_packet))
+            transfer_event(x, at, short_packet ? CC_SHORT_PACKET : CC_SUCCESS, want - n, slot, MSC_DCI_OUT);
+        if (short_packet || !ch) break;
+    }
+}
+
 static void run_ep_in(HvXhci *x) {
     pthread_mutex_lock(&x->mu);
     /* Port 1: Keyboard */
@@ -517,7 +860,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     uint8_t slot_ctx[32], ep0[32];
     rd(x, input + 32, slot_ctx, 32);
     rd(x, input + 64, ep0, 32);
-    int port = slot_ctx[6]; /* root hub port number (1 or 2) */
+    int port = slot_ctx[6]; /* root hub port number */
     if (port < 1 || port > HV_XHCI_PORTS) return CC_TRB_ERROR;
 
     uint32_t dw3 = (uint32_t)(bsr ? 1 : 2) << 27 | (uint32_t)(bsr ? 0 : slot);
@@ -534,6 +877,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     x->slots[slot].idle = 0;
     if (port == 1) x->kbd_slot = slot;
     else if (port == 2) x->tab_slot = slot;
+    else if (port == 3) x->media_slot = slot;
     init_ring_from_ctx(x, slot, 1);
     return CC_SUCCESS;
 }
@@ -603,6 +947,7 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
+                if (slot == x->media_slot) x->media_slot = 0;
                 memset(&x->slots[slot], 0, sizeof x->slots[slot]);
             }
             break;
@@ -686,7 +1031,12 @@ static void run_commands(HvXhci *x) {
 
 static void ports_connect_init(HvXhci *x) {
     for (int p = 0; p < HV_XHCI_PORTS; p++) {
-        x->portsc[p] = PORT_PP | PORT_CCS | PORT_CSC | ((uint32_t)SPEED_FULL << PORT_SPEED_SHIFT) | (7u << PORT_PLS_SHIFT);
+        if (p == 2 && x->media_fd < 0) {
+            x->portsc[p] = PORT_PP | (7u << PORT_PLS_SHIFT);
+        } else {
+            uint32_t speed = p == 2 ? SPEED_HIGH : SPEED_FULL;
+            x->portsc[p] = PORT_PP | PORT_CCS | PORT_CSC | (speed << PORT_SPEED_SHIFT) | (7u << PORT_PLS_SHIFT);
+        }
     }
 }
 
@@ -727,6 +1077,11 @@ static void reset(HvXhci *x) {
     memset(x->slots, 0, sizeof x->slots);
     x->kbd_slot = 0;
     x->tab_slot = 0;
+    x->media_slot = 0;
+    x->cbw_len = 0;
+    x->msc_data_len = x->msc_data_off = 0;
+    x->msc_read_left = 0;
+    x->msc_csw_pending = 0;
     ports_connect_init(x);
     update_irq(x);
 }
@@ -889,6 +1244,8 @@ static void bar_write(HvPciDev *d, int bar, uint64_t off, uint64_t v, unsigned s
             if (state != 1) set_ep_state(x, slot, dci, 1);
             x->slots[slot].ep_running[dci] = 1;
             if (dci == 1) run_ep0(x, slot);
+            else if (x->slots[slot].port == 3 && dci == MSC_DCI_OUT) run_msc_out(x, slot);
+            else if (x->slots[slot].port == 3 && dci == MSC_DCI_IN) run_msc_in(x, slot);
             else if (dci == HID_DCI_IN) run_ep_in(x);
         }
     }
@@ -979,8 +1336,25 @@ void hv_xhci_poll(HvXhci *x) {
     run_ep_in(x);
 }
 
-HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
+HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus, const char *media_path) {
     HvXhci *x = calloc(1, sizeof *x);
+    if (!x) return NULL;
+    x->media_fd = -1;
+    if (media_path && *media_path) {
+        struct stat st;
+        uint8_t iso_id[5];
+        x->media_fd = open(media_path, O_RDONLY);
+        if (x->media_fd < 0 || fstat(x->media_fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_size < 17 * MSC_BLOCK_SIZE || st.st_size % MSC_BLOCK_SIZE != 0 ||
+            pread(x->media_fd, iso_id, sizeof iso_id, 16 * MSC_BLOCK_SIZE + 1) != (ssize_t)sizeof iso_id ||
+            memcmp(iso_id, "CD001", sizeof iso_id) != 0) {
+            fprintf(stderr, "xhci: invalid driver ISO %s\n", media_path);
+            if (x->media_fd >= 0) close(x->media_fd);
+            free(x);
+            return NULL;
+        }
+        x->media_size = (uint64_t)st.st_size;
+    }
     x->m = m;
     pthread_mutex_init(&x->mu, NULL);
     hv_pci_init(&x->pci, 0x1b36, 0x000d, 0x0c033000u, 0x1af4, 0x1100);
@@ -993,6 +1367,7 @@ HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
     x->pci.config[0x60] = 0x30; /* SBRN: USB 3.0 */
     x->pci.config[0x61] = 0x20; /* FLADJ */
     if (hv_pcie_attach(bus, &x->pci) < 0) {
+        if (x->media_fd >= 0) close(x->media_fd);
         free(x);
         return NULL;
     }
