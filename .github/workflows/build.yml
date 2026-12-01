@@ -15,102 +15,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sdk-check:
-    runs-on: ubuntu-24.04
-    outputs:
-      available: ${{ steps.sdk.outputs.available }}
-    steps:
-      - name: Check Darwin SDK configuration
-        id: sdk
-        env:
-          DARWIN_SDK_URL: ${{ secrets.IOS_DARWIN_SDK_URL }}
-          DARWIN_SDK_SHA256: ${{ vars.IOS_DARWIN_SDK_SHA256 }}
-        run: |
-          if [[ -n "$DARWIN_SDK_URL" && -n "$DARWIN_SDK_SHA256" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            echo "No private Darwin SDK configured; skipping the IPA build for this pull request."
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Configure IOS_DARWIN_SDK_URL (secret) and IOS_DARWIN_SDK_SHA256 (repository variable)."
-            exit 1
-          fi
-
   ipa:
-    needs: sdk-check
-    if: needs.sdk-check.outputs.available == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    runs-on: macos-15
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: swift-actions/setup-swift@v3
-        with:
-          swift-version: "6.4.2"
+      - name: Tools
+        run: brew install xcodegen meson ninja pkgconf
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            autoconf automake bzip2 build-essential clang lld llvm libfuse2 \
-            libtool-bin libxml2-dev libz3-dev libsqlite3-dev libcurl4-openssl-dev \
-            libedit2 libncurses-dev libpython3-dev libssl-dev liblzma-dev \
-            libstdc++-13-dev libgcc-13-dev zlib1g-dev meson ninja-build \
-            pkg-config python3 zip zstd
-
-      - name: Cache Linux iOS build inputs
+      - name: Cache cross-compiled dependencies
         uses: actions/cache@v4
         with:
           path: |
-            ~/.swiftpm/swift-sdks/darwin.artifactbundle
             ios/deps
-            work/ios_deps_build
-            build/ios
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: linux-ios-${{ vars.IOS_DARWIN_SDK_SHA256 }}-${{ hashFiles('scripts/build_ios_deps.sh', 'Makefile') }}
-
-      - name: Install Darwin SDK
-        env:
-          DARWIN_SDK_URL: ${{ secrets.IOS_DARWIN_SDK_URL }}
-          DARWIN_SDK_SHA256: ${{ vars.IOS_DARWIN_SDK_SHA256 }}
-        run: scripts/install_linux_darwin_sdk.sh
-
-      - name: Install xtool
-        run: |
-          curl -fL --retry 3 \
-            https://github.com/xtool-org/xtool/releases/download/2.0.0-beta.2/xtool-x86_64.AppImage \
-            -o "$RUNNER_TEMP/xtool.AppImage"
-          echo "512fce299d48b0c59e7bd32787a07ecd018d61a529ed17757b9019d709a667fd  $RUNNER_TEMP/xtool.AppImage" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/xtool.AppImage"
-          sudo install "$RUNNER_TEMP/xtool.AppImage" /usr/local/bin/xtool
-          xtool --version
-
-      - name: Install XcodeGen
-        run: |
-          git clone --depth 1 --branch 2.45.4 https://github.com/yonaskolb/XcodeGen.git "$RUNNER_TEMP/XcodeGen"
-          swift build --package-path "$RUNNER_TEMP/XcodeGen" --configuration release --product xcodegen
-          install "$(swift build --package-path "$RUNNER_TEMP/XcodeGen" --configuration release --show-bin-path)/xcodegen" "$RUNNER_TEMP/xcodegen"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-
-      - name: Install Linux asset catalog compiler
-        run: |
-          cargo install --locked --git https://github.com/pendo324/actool \
-            --rev cfc176caf4004242b6445daff1d616928345186a actool
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Install Linux code signer
-        run: |
-          curl -fL --retry 3 \
-            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64 \
-            -o "$RUNNER_TEMP/ldid"
-          echo "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9  $RUNNER_TEMP/ldid" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/ldid"
-          sudo install "$RUNNER_TEMP/ldid" /usr/local/bin/ldid
+            work/ios_deps_build/sources
+          key: ios-deps-${{ runner.os }}-${{ hashFiles('scripts/build_ios_deps.sh') }}
 
       - name: Version
         id: version
@@ -121,11 +43,11 @@ jobs:
             echo "version=0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build IPA
+      - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
-        run: scripts/build_ipa_linux.sh
+        run: scripts/build_ipa.sh
 
       - name: Source for AltStore and SideStore
         env:
@@ -146,7 +68,7 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: ipa
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     permissions:
       contents: write
     steps:
