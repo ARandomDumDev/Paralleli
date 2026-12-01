@@ -99,10 +99,14 @@ struct SessionView: View {
 
     @ViewBuilder
     private func landscape(full: CGSize, insets: EdgeInsets) -> some View {
+        let hasControlRail = DisplayPlan.usesControlRail(bounds: full)
+        let railWidth = hasControlRail ? DisplayPlan.controlRailWidth : 0
         let side = max(insets.leading, insets.trailing)
         let keepClear = settings.fit == .safe && side >= 44
-        let area = keepClear ? CGRect(x: side, y: 0, width: full.width - 2 * side, height: full.height)
-                             : CGRect(origin: .zero, size: full)
+        let contentWidth = full.width - railWidth
+        let area = keepClear
+            ? CGRect(x: side, y: 0, width: contentWidth - 2 * side, height: full.height)
+            : CGRect(x: 0, y: 0, width: contentWidth, height: full.height)
         // Never stretched: Windows is started with a display of exactly this area's shape, so the
         // picture fits it. (If the setting changed since Windows started, it fits as well as its
         // shape allows until the next start.)
@@ -112,18 +116,35 @@ struct SessionView: View {
         // Controls go in the margin away from the camera; without a margin they float over the edge.
         let margin = max(frame.minX, 0)
         let columnWidth: CGFloat = 44
-        let columnX = margin >= columnWidth
-            ? (cameraOnLeft ? full.width - margin / 2 : margin / 2)
-            : (cameraOnLeft ? full.width - columnWidth / 2 - 10 : columnWidth / 2 + 10)
+        let floating = margin < columnWidth && !hasControlRail
+        let columnX: CGFloat
+        if margin >= columnWidth {
+            columnX = cameraOnLeft ? full.width - margin / 2 : margin / 2
+        } else {
+            columnX = cameraOnLeft ? full.width - columnWidth / 2 - 10 : columnWidth / 2 + 10
+        }
 
         screen
             .frame(width: frame.width, height: frame.height)
             .offset(x: frame.minX, y: frame.minY - lift)
 
+        if hasControlRail {
+            Rectangle()
+                .fill(Palette.card.opacity(0.7))
+                .overlay(alignment: .leading) { Rectangle().fill(Palette.hairline).frame(width: 1) }
+                .frame(width: railWidth, height: full.height)
+                .offset(x: full.width - railWidth)
+        }
+
         // With the keyboard up there is no room for the column; the key bar has what is needed.
         if keyboardHeight == 0, vm.phase == .running {
-            let floating = margin < columnWidth
-            if floating, settings.controlsFolded {
+            if hasControlRail {
+                controls(vertical: true)
+                    .frame(width: columnWidth, height: full.height)
+                    .frame(width: railWidth, height: full.height)
+                    .offset(x: full.width - railWidth)
+                    .transition(.opacity)
+            } else if floating, settings.controlsFolded {
                 // Over the picture the column hides part of Windows, so it folds down to a tab.
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { settings.controlsFolded = false }
