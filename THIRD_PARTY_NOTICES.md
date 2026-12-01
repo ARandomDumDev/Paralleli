@@ -22,7 +22,6 @@ This project stands on the shoulders of extraordinary open-source systems engine
 | **libslirp** | [`gitlab.freedesktop.org/slirp/libslirp`](https://gitlab.freedesktop.org/slirp/libslirp) / [`utmapp/libslirp`](https://github.com/utmapp/libslirp) (Danny Gasparovski, Fabrice Bellard, QEMU & libslirp contributors) | `BSD-3-Clause` | User-mode TCP/IP + DHCP + DNS NAT stack (`10.0.2.0/24`) linked via `host/net_slirp.c` (fetched & cross-compiled at build time by `scripts/build_ios_deps.sh`) |
 | **GLib / libintl / libffi / PCRE2** | GNOME GLib (`2.83.0`), `proxy-libintl`, `libffi` (`3.5.0`), `PCRE2` | `LGPL-2.1-or-later` / `MIT` / `BSD-3-Clause` | Transitive build-time static libraries required by `libslirp` on `arm64-apple-ios` (`scripts/build_ios_deps.sh`, staged into ignored `ios/deps/`) |
 | **TianoCore EDK2 (`ArmVirtQemu`)** | [`tianocore/edk2`](https://github.com/tianocore/edk2) (TianoCore / Intel / Linaro / Arm contributors) | `BSD-2-Clause-Patent` | `AARCH64` UEFI firmware image (`QEMU_EFI.fd` -> `work/code.fd` + `work/vars.fd`). **Not bundled in this repository**; fetched at provisioning time |
-| **Red Hat `virtio-win` (`NetKVM`)** | [`virtio-win/kvm-guest-drivers-windows`](https://github.com/virtio-win/kvm-guest-drivers-windows) (Red Hat, Inc. & contributors) | `BSD-3-Clause` / `GPL-2.0` | WHQL-signed Windows 11 ARM64 VirtIO Ethernet miniport driver (`NetKVM` `w11/ARM64`). **Not bundled in this repository**; users may import the upstream ISO in app Settings and install it in Windows. |
 
 ---
 
@@ -198,17 +197,7 @@ components built into it (EDK2 `BSD-2-Clause-Patent`, OpenSSL, and others) are s
 Settings › Licences. Caterpillar does not change the firmware file; the display size is adjusted in
 guest memory while the firmware runs.
 
-## 7. Red Hat `virtio-win` — `NetKVM` ARM64 Driver (`BSD-3-Clause` / `GPL-2.0`)
-
-- **Repository:** <https://github.com/virtio-win/kvm-guest-drivers-windows>
-- **Copyright:** Copyright (c) Red Hat, Inc. and contributors
-- **License:** `BSD-3-Clause` (source) / WHQL-signed driver package terms (`virtio-win` ISO)
-
-The app can expose a user-provided virtio-win ISO to the guest as a read-only USB CD-ROM so the WHQL-signed Windows 11 ARM64 `NetKVM` driver (`PCI\VEN_1AF4&DEV_1041`) can be installed from Device Manager. No `virtio-win` binaries are committed to this repository.
-
----
-
-## 8. Non-Redistributed Proprietary Guest Software
+## 7. Non-Redistributed Proprietary Guest Software
 
 The following proprietary operating system and application packages are **never** included in this repository, are excluded via [`.gitignore`](.gitignore), and are fetched/installed strictly on the user's own machine into `work/`:
 

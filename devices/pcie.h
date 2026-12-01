@@ -53,6 +53,7 @@ typedef struct HvPcie {
     HvGicIts *its;            /* GICv3 ITS (GITS_TRANSLATER at its_pa + 0x10040), or NULL */
     uint64_t its_translater_pa;
     int line_count[HV_PCI_SLOTS];
+    uint32_t reserved_slots;
     HvPciDev *dev[HV_PCI_SLOTS];
     HvPciDev bridge;
     uint64_t mmio_base, mmio_size;
@@ -80,6 +81,7 @@ int hv_pci_msix_enabled(const HvPciDev *d);
 void hv_pci_msix_notify(HvPciDev *d, uint16_t vec);
 
 int hv_pcie_attach(HvPcie *p, HvPciDev *d); /* returns the slot, or -1 */
+void hv_pcie_reserve_slot(HvPcie *p, int slot);
 uint64_t hv_pci_bar_addr(HvPciDev *d, int bar);
 int hv_pci_mem_enabled(const HvPciDev *d);
 void hv_pci_set_intx(HvPciDev *d, int level);

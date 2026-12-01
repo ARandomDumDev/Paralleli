@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var vm: VMController
     @ObservedObject var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
-    @State private var showDriverMediaImporter = false
 
     private var running: Bool { vm.phase == .running }
-    private var canChangeDriverMedia: Bool {
-        vm.phase != .running && vm.phase != .starting && vm.phase != .unpacking
-    }
-    private var isoType: UTType { UTType(filenameExtension: "iso") ?? .item }
 
     var body: some View {
         NavigationStack {
@@ -26,17 +20,6 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .fileImporter(isPresented: $showDriverMediaImporter, allowedContentTypes: [isoType]) { result in
-                if case .success(let url) = result { vm.importNetworkDriverMedia(from: url) }
-            }
-            .alert("Network driver setup failed", isPresented: Binding(
-                get: { vm.importError != nil },
-                set: { if !$0 { vm.importError = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(vm.importError ?? "")
-            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -101,54 +84,12 @@ struct SettingsView: View {
 
     private var network: some View {
         Section {
-            LabeledContent("Driver disc", value: vm.hasDriverMedia ? "Ready" : "Not added")
-            if vm.hasDriverMedia {
-                Toggle("Attach driver disc on next start", isOn: $settings.mountDriverMediaNextStart)
-                    .disabled(!canChangeDriverMedia)
-            }
-            if vm.downloadingDriverMedia {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let progress = vm.driverDownloadProgress {
-                        ProgressView(value: progress)
-                    } else {
-                        ProgressView()
-                    }
-                    HStack {
-                        Text("Downloading Windows guest tools")
-                        Spacer()
-                        if vm.driverDownloadTotalBytes > 0 {
-                            Text("\(ByteCountFormatter.string(fromByteCount: vm.driverDownloadBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: vm.driverDownloadTotalBytes, countStyle: .file))")
-                                .foregroundStyle(.secondary)
-                        } else if vm.driverDownloadBytes > 0 {
-                            Text(ByteCountFormatter.string(fromByteCount: vm.driverDownloadBytes, countStyle: .file))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .font(.footnote)
-                    Button("Cancel download", role: .cancel) {
-                        vm.cancelNetworkDriverDownload()
-                    }
-                }
-            }
-            Button(vm.downloadingDriverMedia ? "Downloading…" : "Download Windows guest tools") {
-                vm.downloadNetworkDriverMedia()
-            }
-            .disabled(!canChangeDriverMedia || vm.downloadingDriverMedia || vm.importingDriverMedia)
-            Button(vm.importingDriverMedia ? "Importing…" :
-                    vm.hasDriverMedia ? "Replace from Files" : "Import ISO from Files") {
-                showDriverMediaImporter = true
-            }
-            .disabled(!canChangeDriverMedia || vm.importingDriverMedia || vm.downloadingDriverMedia)
-            if vm.hasDriverMedia {
-                Button("Remove driver disc", role: .destructive) {
-                    vm.removeNetworkDriverMedia()
-                }
-                .disabled(!canChangeDriverMedia || vm.importingDriverMedia || vm.downloadingDriverMedia)
-            }
+            Label("Ethernet is ready when Windows starts", systemImage: "network")
+                .foregroundStyle(Palette.accent)
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download UTM's Windows guest tools ISO here or import a driver ISO from Files. The driver CD is normally disconnected to keep UEFI startup reliable. Turn on “Attach driver disc on next start” for one boot to install NetKVM from Device Manager; the option resets automatically. If firmware hangs, start Windows again without the disc.")
+            Text("Windows uses its built-in USB Remote NDIS driver for a virtual Ethernet adapter. Paralleli shares the device’s current internet connection automatically; Windows does not need the device’s Wi-Fi name or a guest-tools download.")
         }
     }
 

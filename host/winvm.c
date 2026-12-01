@@ -184,9 +184,8 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
     m.big_lock_on = ncpus > 1 && getenv("HV_BIG_LOCK") != NULL;
 
     uint64_t ram_bytes = (c->ram_mb ? c->ram_mb : 4096ULL) << 20;
-    static const uint8_t mac[6] = {0x02, 0x57, 0x49, 0x4e, 0x00, 0x01};
     if (hv_winvirt_create(&board, &m, cpus, ncpus, ram_bytes, c->prealloc_ram, c->code_fd, c->vars_fd,
-                          d0_ptr, d1_ptr, c->usb_media, mac, c->enable_sound) != 0) {
+                          d0_ptr, d1_ptr, c->enable_sound) != 0) {
         return fail(err, errlen, "Cannot create virtual ARM64 Windows board (insufficient RAM or missing firmware).");
     }
     hv_winvirt_reset_cpu(&board);
@@ -208,8 +207,8 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
             share_on = 1;
         }
     }
-    if (board.net && !c->no_net) {
-        if (hv_net_attach(&m, board.net) == 0) net_on = 1;
+    if (board.usb && !c->no_net) {
+        if (hv_net_attach(&m, board.usb) == 0) net_on = 1;
         else fprintf(stderr, "winvm: user-mode SLIRP networking unavailable\n");
     }
     if (board.hda && c->enable_sound) hv_audio_attach_hda(board.hda);

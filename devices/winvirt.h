@@ -19,7 +19,6 @@
 #include "pl031.h"
 #include "pl061.h"
 #include "hda.h"
-#include "virtio_net.h"
 #include "virtio_snd.h"
 #include "xhci.h"
 
@@ -74,7 +73,6 @@ typedef struct HvWinVirt {
     HvFbDisplay *fb;
     struct HvVirtioGpu *gpu;   /* display adapter for guests with the virtio-gpu driver */
     HvPcie *pcie;
-    HvVirtioNet *net;
     HvNvme *nvme0;
     HvNvme *nvme1;
     HvXhci *usb;
@@ -88,8 +86,7 @@ typedef struct HvWinVirt {
 uint8_t *hv_alloc_no_footprint(uint64_t size);
 int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_t ram_size,
                       void *prealloc_ram, const char *code_fd_path, const char *vars_fd_path,
-                      HvDisk *disk0, HvDisk *disk1, const char *usb_media_path,
-                      const uint8_t mac[6], int enable_sound);
+                      HvDisk *disk0, HvDisk *disk1, int enable_sound);
 void hv_winvirt_reset_cpu(HvWinVirt *b);
 void hv_winvirt_power_button(HvWinVirt *b);
 

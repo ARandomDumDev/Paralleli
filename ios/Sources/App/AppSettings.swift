@@ -112,9 +112,6 @@ final class AppSettings: ObservableObject {
     @Published var autoStart: Bool { didSet { store.set(autoStart, forKey: "general.autoStart") } }
     @Published var guestLinksInSafari: Bool { didSet { store.set(guestLinksInSafari, forKey: "general.guestLinks") } }
     @Published var diagnostics: Bool { didSet { store.set(diagnostics, forKey: "general.diagnostics") } }
-    @Published var mountDriverMediaNextStart: Bool {
-        didSet { store.set(mountDriverMediaNextStart, forKey: "network.mountDriverMediaNextStart") }
-    }
 
     private init() {
         resolution = ResolutionPreset(rawValue: store.string(forKey: "display.resolution") ?? "") ?? .fast
@@ -133,7 +130,6 @@ final class AppSettings: ObservableObject {
         autoStart = store.bool(forKey: "general.autoStart")
         guestLinksInSafari = store.object(forKey: "general.guestLinks") as? Bool ?? true
         diagnostics = store.bool(forKey: "general.diagnostics")
-        mountDriverMediaNextStart = store.bool(forKey: "network.mountDriverMediaNextStart")
     }
 }
 

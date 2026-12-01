@@ -25,36 +25,6 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .overlay(alignment: .bottomTrailing) {
-            if !vm.hasDriverMedia && !vm.importingDriverMedia && !vm.downloadingDriverMedia && vm.phase != .running {
-                Button { showSettings = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "wifi")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.accent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Add Wi-Fi support")
-                                .font(.subheadline.weight(.semibold))
-                            Text("Install Windows network drivers")
-                                .font(.caption)
-                                .foregroundStyle(Palette.secondaryText)
-                        }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.secondaryText)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Palette.hairline, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 16)
-                .padding(.bottom, 16)
-                .accessibilityHint("Opens network settings to download and import the Windows network driver disc")
-            }
-        }
         .sheet(isPresented: $showSettings) { SettingsView(vm: vm, settings: settings) }
         .sheet(isPresented: $showGuide) { GuideView() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item]) { result in
@@ -226,7 +196,7 @@ struct GuideView: View {
         ("Get Windows 11 for ARM64",
          "Download the ARM64 installer from Microsoft on a Mac or PC. Use your own licence."),
         ("Build the disk image on a computer",
-         "The repository's scripts/provision_windows_arm64.py installs Windows into a raw disk image, windows11.img. To enable networking, import a virtio-win ISO in Settings › Network and install the NetKVM driver in Windows. scripts/optimize_windows_lite.py is optional and trims background services so Windows idles with less memory."),
+         "The repository's scripts/provision_windows_arm64.py installs Windows into a raw disk image, windows11.img. Paralleli uses built-in Windows drivers for network, storage, audio, display, keyboard, and pointer input. scripts/optimize_windows_lite.py is optional and trims background services so Windows idles with less memory."),
         ("Pack it (optional)",
          "build/hvsparse pack windows11.img windows11.hvsparse skips the empty space, so the transfer is much smaller. Caterpillar unpacks it on first start."),
         ("Copy it to this device",

@@ -313,13 +313,18 @@ static void pio_write(void *opaque, uint64_t off, uint64_t v, unsigned size) {
 
 int hv_pcie_attach(HvPcie *p, HvPciDev *d) {
     for (int s = 0; s < HV_PCI_SLOTS; s++) {
-        if (p->dev[s]) continue;
+        if (p->dev[s] || (p->reserved_slots & (1u << s))) continue;
         p->dev[s] = d;
         d->bus = p;
         d->slot = s;
         return s;
     }
     return -1;
+}
+
+void hv_pcie_reserve_slot(HvPcie *p, int slot) {
+    if (p && slot > 0 && slot < HV_PCI_SLOTS && !p->dev[slot])
+        p->reserved_slots |= 1u << slot;
 }
 
 void hv_pcie_add_high_mmio(HvPcie *p, uint64_t high_pa, uint64_t high_size) {
