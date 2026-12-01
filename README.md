@@ -2,20 +2,21 @@
 
 Windows 11 on ARM, running on an iPhone or iPad.
 
-Paralleli is a fork of [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The
-engine is the same: its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows
-boots on (UEFI, ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. What Paralleli
-changes is everything around it: it’s faster, and Windows can use the device’s Wi-Fi or cellular
-connection through a virtual Ethernet adapter.
+Paralleli is based on [Caterpillar](https://github.com/sytsu/Caterpillar), which in turn builds on
+[WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The engine is the same:
+its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows boots on (UEFI,
+ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
+performance, and Windows can use the device’s Wi-Fi or cellular connection through a virtual
+Ethernet adapter.
 
-> Caterpillar does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
+> Paralleli does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
 > by Microsoft.
 
 ## What is different from Caterpillar
 - Faster speed
 - Internet through the device’s Wi-Fi or cellular connection (Windows sees virtual Ethernet)
-- working about screen more accurate
+- More accurate About screen
 
 **Touch gestures**
 
@@ -52,7 +53,7 @@ and the screen no longer misses small changes such as the pointer moving over a 
    For AltStore and SideStore you can add this source instead, and get updates in the app:
 
    ```
-   https://github.com/sytsu/Caterpillar/releases/latest/download/repo.json
+   https://github.com/ARandomDumDev/Paralleli/releases/latest/download/repo.json
    ```
 3. Enable JIT (below), import a disk image, and tap **Start Windows**.
 
@@ -61,18 +62,18 @@ iPhone 16 and later) is the comfortable minimum; Windows gets up to 4.5 GB.
 
 ### JIT
 
-Caterpillar translates Windows' code as it runs, and iOS only allows that with JIT enabled.
+Paralleli translates Windows' code as it runs, and iOS only allows that with JIT enabled.
 
 - **StikDebug** (on the device): install [StikDebug](https://github.com/StikDebug/StikDebug) and pair
   it once. After that, tapping **Start Windows** opens StikDebug, which attaches, grants JIT and
-  returns you to Caterpillar. This covers iOS 26 and 27 devices, where JIT needs a debugger to
+  returns you to Paralleli. This covers iOS 26 and 27 devices, where JIT needs a debugger to
   answer requests (the script it uses is `ios/Sources/Resources/henge-jit.js`).
 - **A Mac and a cable**: `scripts/launch_with_lldb.sh <device-udid>` launches the app, grants JIT
   through LLDB and detaches.
 
 ### The disk image
 
-Caterpillar boots a raw disk image named `windows11.img` (or `windows11.hvsparse`, a packed form it
+Paralleli boots a raw disk image named `windows11.img` (or `windows11.hvsparse`, a packed form it
 unpacks on first start). Make it on a Mac:
 
 ```bash
@@ -114,9 +115,9 @@ install the virtio-win guest tools inside Windows once.
 
 Without the driver Windows draws into the firmware's boot framebuffer with its basic display driver.
 That works, but Windows then reuses the desktop size it last had (often 800×600 or 1024×768) and
-scales it into the middle of the screen. Caterpillar notices, keeps touch lined up, and shows a hint;
+scales it into the middle of the screen. Paralleli notices, keeps touch lined up, and shows a hint;
 the manual fix is **Settings › System › Display › Display resolution** in Windows, picking the size
-Caterpillar booted at.
+Paralleli booted at.
 
 ### Filling the whole screen
 
@@ -130,7 +131,7 @@ picture, and the controls fold away to a tab at the edge. It applies the next ti
 Until Windows' own display driver takes over (and always, if it is not installed), Windows draws
 into the framebuffer the firmware set up (GOP) and never changes its size. EDK2's `QemuRamfbDxe` driver keeps its list of sizes in a plain
 table: 640×480, 800×600, 1024×768. When that driver first talks to the virtual machine's
-configuration device, which is before it has sized its framebuffer, Caterpillar finds the table in
+configuration device, which is before it has sized its framebuffer, Paralleli finds the table in
 guest memory next to the driver's code and rewrites its entries to the size it wants
 (`devices/fw_cfg.c`, `hv_fw_cfg_set_gop_mode`). The firmware file itself is untouched, so a stock
 build works, and a firmware reboot is patched again.
@@ -152,7 +153,7 @@ scripts/build_ipa.sh simulator    # build/sim/Caterpillar.app
 
 The first run downloads and cross-compiles libffi, glib and libslirp, and fetches the EDK2 firmware
 that QEMU distributes (pinned by checksum). `BUNDLE_ID=com.example.caterpillar scripts/build_ipa.sh`
-builds under another bundle identifier (the default is `com.sytsu.caterpillar`). Caterpillar installs
+builds under another bundle identifier (the default is `com.sytsu.caterpillar`). Paralleli installs
 next to WindowsiOS, not over it; move `windows11.img` across in Files if you are switching.
 
 The Simulator build runs the whole machine, JIT included, because a Simulator app is a Mac process.
@@ -188,7 +189,10 @@ build/winvm --code code.fd --vars vars.fd --disk windows11.img --cpus 4 --ram 40
 Paralleli is free software under the GNU General Public License, version 2 or later; see
 [LICENSE](LICENSE). It stands on:
 
-- [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi, which this is a fork of.
+- [Caterpillar](https://github.com/sytsu/Caterpillar) by sytsu, the original project Paralleli is
+  based on.
+- [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi, the upstream project
+  Caterpillar is based on.
 - [Henge](https://github.com/Leviidev/Henge) and [Husk](https://github.com/Leviidev/Husk) by Leviidev,
   where the JIT engine, the JIT setup for iOS and the file-sharing server come from.
 - [TianoCore EDK2](https://github.com/tianocore/edk2), [libslirp](https://gitlab.freedesktop.org/slirp/libslirp),
