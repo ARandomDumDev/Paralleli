@@ -111,10 +111,15 @@ struct SettingsView: View {
                 }
                 .disabled(!canChangeDriverMedia || vm.importingDriverMedia)
             }
+            if let downloadURL = URL(string: "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/latest-virtio/virtio-win.iso") {
+                Link(destination: downloadURL) {
+                    Label("Download virtio-win ISO", systemImage: "arrow.down.circle")
+                }
+            }
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. If Windows has no network device, import the virtio-win ISO here. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
+            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download the virtio-win ISO, then import it here. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
         }
     }
 
