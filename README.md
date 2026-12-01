@@ -18,6 +18,8 @@ Ethernet adapter.
 - Faster speed
 - Internet through the device’s Wi-Fi or cellular connection (Windows sees virtual Ethernet)
 - More accurate About screen
+- The session layout adapts to the available window size; wide landscape windows get a separate
+  control rail, while phones keep the edge controls.
 
 **Touch gestures**
 
@@ -128,6 +130,7 @@ build works, and a firmware reboot is patched again.
 
 The size comes from the screen: the landscape area Windows will fill, at a height picked by the
 resolution setting (720, 900, 1080 or every pixel), with the width following the screen's shape.
+On wide landscape windows, the control rail is reserved outside the Windows picture.
 Because the size is fixed at boot, changing it takes a restart of Windows. Windows draws everything
 on the processor, so **Fast** really is faster; raise the scale in Windows' display settings if text
 looks small.

@@ -135,6 +135,9 @@ final class AppSettings: ObservableObject {
 
 /// The landscape area Windows fills, and the framebuffer size that matches its shape.
 struct DisplayPlan: Equatable {
+    static let controlRailWidth: CGFloat = 88
+    static let controlRailBreakpoint: CGFloat = 960
+
     /// Points, landscape.
     let area: CGSize
     let pixelWidth: Int
@@ -143,21 +146,28 @@ struct DisplayPlan: Equatable {
     var aspect: CGFloat { CGFloat(pixelWidth) / CGFloat(pixelHeight) }
     var label: String { "\(pixelWidth) × \(pixelHeight)" }
 
+    static func usesControlRail(bounds: CGSize) -> Bool {
+        bounds.width > bounds.height && bounds.width >= controlRailBreakpoint
+    }
+
     /// `bounds` and `insets` may be given in either orientation; the plan is always for landscape.
     static func make(resolution: ResolutionPreset, fit: DisplayFit, bounds: CGSize, insets: UIEdgeInsets,
                      scale: CGFloat, isPhone: Bool) -> DisplayPlan {
         let long = max(bounds.width, bounds.height)
         let short = min(bounds.width, bounds.height)
+        let rail = usesControlRail(bounds: bounds) ? controlRailWidth : 0
+        let availableWidth = long - rail
 
         if resolution == .classic {
             let h = short
-            return DisplayPlan(area: CGSize(width: min(long, h * 4 / 3), height: h), pixelWidth: 1024, pixelHeight: 768)
+            return DisplayPlan(area: CGSize(width: min(availableWidth, h * 4 / 3), height: h),
+                               pixelWidth: 1024, pixelHeight: 768)
         }
 
         // On a phone the camera housing and the rounded corners sit at the short edges. In portrait
         // that inset is reported at the top, in landscape at the left and right.
         let side: CGFloat = (fit == .safe && isPhone) ? max(insets.top, insets.left, insets.right) : 0
-        let area = CGSize(width: long - 2 * side, height: short)
+        let area = CGSize(width: availableWidth - 2 * side, height: short)
 
         let nativeHeight = Int((area.height * scale).rounded())
         var height = min(resolution.targetHeight ?? nativeHeight, nativeHeight)
