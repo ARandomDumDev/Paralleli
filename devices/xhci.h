@@ -8,9 +8,10 @@
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
+   - Port 3: Optional read-only USB CD-ROM for guest drivers
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_PORTS 2
+#define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
@@ -51,6 +52,19 @@ typedef struct HvXhci {
     HvXhciSlot slots[HV_XHCI_SLOTS + 1];
     int kbd_slot;
     int tab_slot;
+    int media_slot;
+
+    int media_fd;
+    uint64_t media_size;
+    uint8_t cbw[31];
+    uint32_t cbw_len;
+    uint8_t msc_data[64];
+    uint32_t msc_data_len, msc_data_off;
+    uint64_t msc_read_offset, msc_read_left;
+    uint32_t msc_residue;
+    uint8_t msc_csw[13];
+    int msc_csw_pending;
+    uint8_t msc_sense_key, msc_sense_asc, msc_sense_ascq;
 
     pthread_mutex_t mu;
     /* Port 1 keyboard reports (8 bytes each) */
@@ -65,7 +79,7 @@ typedef struct HvXhci {
     uint64_t delivered;
 } HvXhci;
 
-HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus);
+HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus, const char *media_path);
 /* Any thread: HID usage page 7 key down/up (e.g. 4 = A; 0xe0-0xe7 modifiers). */
 void hv_xhci_key(HvXhci *x, uint8_t usage, int down);
 /* Any thread: Linux input key code down/up. */

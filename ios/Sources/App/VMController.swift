@@ -35,6 +35,8 @@ final class VMController: ObservableObject {
     @Published private(set) var idlePercent = 0.0
     @Published private(set) var thermalLimited = false
     @Published private(set) var importing = false
+    @Published private(set) var importingDriverMedia = false
+    @Published private(set) var hasDriverMedia = false
     @Published private(set) var importProgress = 0.0
     @Published var importError: String?
     @Published var guestLink: GuestLink?
@@ -75,7 +77,8 @@ final class VMController: ObservableObject {
 
     var machineFolder: String { bridge.machineDirectory }
     var canStart: Bool {
-        hasDisk && hasFirmware && phase != .running && phase != .unpacking && phase != .starting && !importing
+        hasDisk && hasFirmware && phase != .running && phase != .unpacking && phase != .starting &&
+            !importing && !importingDriverMedia
     }
     var configuredRamMB: Int { Int(bridge.configuredRamMB) }
     var configuredCores: Int { Int(bridge.configuredCPUs) }
@@ -231,6 +234,80 @@ final class VMController: ObservableObject {
         }
     }
 
+    func importNetworkDriverMedia(from url: URL) {
+        guard !importingDriverMedia else { return }
+        guard phase != .running && phase != .starting else {
+            importError = "Stop Windows before changing its driver disc."
+            return
+        }
+        guard url.pathExtension.lowercased() == "iso" else {
+            importError = "Choose the virtio-win ISO file."
+            return
+        }
+
+        let folder = URL(fileURLWithPath: machineFolder, isDirectory: true)
+        let dest = folder.appendingPathComponent("network-drivers.iso")
+        let temp = folder.appendingPathComponent("network-drivers.iso.importing")
+        importingDriverMedia = true
+        importError = nil
+
+        Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let fm = FileManager.default
+            var failure: String?
+            do {
+                let attrs = try fm.attributesOfItem(atPath: url.path)
+                guard let size = (attrs[.size] as? NSNumber)?.int64Value,
+                      size >= 17 * 2048, size % 2048 == 0 else {
+                    throw DriverMediaImportError.invalidImage
+                }
+                let file = try FileHandle(forReadingFrom: url)
+                defer { try? file.close() }
+                try file.seek(toOffset: 16 * 2048 + 1)
+                guard let volumeID = try file.read(upToCount: 5),
+                      volumeID == Data("CD001".utf8) else {
+                    throw DriverMediaImportError.invalidImage
+                }
+                try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? fm.removeItem(at: temp)
+                try fm.copyItem(at: url, to: temp)
+                if fm.fileExists(atPath: dest.path) {
+                    _ = try fm.replaceItemAt(dest, withItemAt: temp)
+                } else {
+                    try fm.moveItem(at: temp, to: dest)
+                }
+            } catch {
+                try? fm.removeItem(at: temp)
+                failure = error.localizedDescription
+            }
+            let result = failure
+            await MainActor.run {
+                self.importingDriverMedia = false
+                self.importError = result
+                self.sync()
+            }
+        }
+    }
+
+    func removeNetworkDriverMedia() {
+        guard !importingDriverMedia else { return }
+        guard phase != .running && phase != .starting else {
+            importError = "Stop Windows before removing its driver disc."
+            return
+        }
+        let url = URL(fileURLWithPath: machineFolder, isDirectory: true)
+            .appendingPathComponent("network-drivers.iso")
+        do {
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+            sync()
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
     // MARK: Sync
 
     private func sync() {
@@ -239,6 +316,10 @@ final class VMController: ObservableObject {
         hasFirmware = bridge.hasFirmware
         bundledFirmware = bridge.usesBundledFirmware
         hasDisk = bridge.hasDiskImage
+        hasDriverMedia = FileManager.default.fileExists(
+            atPath: URL(fileURLWithPath: machineFolder, isDirectory: true)
+                .appendingPathComponent("network-drivers.iso").path
+        )
         diskDescription = describeDisk()
         unpackProgress = bridge.unpackProgress
 
@@ -298,5 +379,13 @@ final class VMController: ObservableObject {
             return name.hasSuffix("hvsparse") ? "\(text), packed" : text
         }
         return ""
+    }
+}
+
+private enum DriverMediaImportError: LocalizedError {
+    case invalidImage
+
+    var errorDescription: String? {
+        "That file is not a readable ISO 9660 image. Choose the virtio-win ISO."
     }
 }
