@@ -475,9 +475,6 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *codePath = [self firmwarePathInDirectory:dir];
     NSString *varsPath = [dir stringByAppendingPathComponent:@"vars.fd"];
     NSString *diskPath = [dir stringByAppendingPathComponent:@"windows11.img"];
-    NSString *usbMediaPath = [dir stringByAppendingPathComponent:@"network-drivers.iso"];
-    BOOL mountDriverMedia = self.mountDriverMedia;
-    self.mountDriverMedia = NO;
     if (!codePath || ![self ensureVarsAt:varsPath]) {
         _vmStatus = @"UEFI firmware is missing";
         [self notifyChanged];
@@ -501,8 +498,6 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
             .vars_fd = varsPath.fileSystemRepresentation,
             .disk0 = diskPath.fileSystemRepresentation,
             .disk1 = NULL,
-            .usb_media = mountDriverMedia && [[NSFileManager defaultManager] fileExistsAtPath:usbMediaPath]
-                ? usbMediaPath.fileSystemRepresentation : NULL,
             .share_dir = sharedDir.fileSystemRepresentation,
             .share_sock = shareSock.fileSystemRepresentation,
             .ncpus = cpus,

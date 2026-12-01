@@ -5,7 +5,7 @@ Windows 11 on ARM, running on an iPhone or iPad.
 Paralleli is based on [Caterpillar](https://github.com/sytsu/Caterpillar), which in turn builds on
 [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The engine is the same:
 its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows boots on (UEFI,
-ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
+ACPI, NVMe, xHCI, USB RNDIS networking, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
 performance, and Windows can use the device’s Wi-Fi or cellular connection through a virtual
 Ethernet adapter.
 
@@ -77,7 +77,7 @@ Paralleli boots a raw disk image named `windows11.img` (or `windows11.hvsparse`,
 unpacks on first start). Make it on a Mac:
 
 ```bash
-# Windows 11 ARM64 from Microsoft, as an ESD, in work/downloads/; NetKVM driver from virtio-win
+# Windows 11 ARM64 from Microsoft, as an ESD, in work/downloads/
 python3 scripts/provision_windows_arm64.py     # installs Windows into work/windows11.img
 python3 scripts/optimize_windows_lite.py       # optional: fewer background services, less idle memory
 build/hvsparse pack work/windows11_lite.img work/windows11.hvsparse   # optional: skip the empty space
@@ -98,28 +98,14 @@ which a trimmed-down image may have turned off.
 
 ### Network driver
 
-Windows needs the NetKVM driver for Paralleli's virtual Ethernet adapter. In **Settings › Network**,
-tap **Download Windows guest tools** to fetch UTM's Windows guest tools ISO. Paralleli downloads it
-with progress. Enable **Attach driver disc on next start** to expose it to Windows as a USB CD-ROM
-for one boot. In Device Manager, update the network controller's driver and browse the CD with
-subfolders included. Select the NetKVM driver for Windows 11 ARM64, then restart Windows. The
-option resets after starting, keeping the CD disconnected for later boots. The device's connected
-network is shared automatically; Windows does not scan for or select the device's Wi-Fi network.
+Paralleli presents a USB RNDIS Ethernet adapter, which uses Windows' inbox USB networking driver.
+No guest-tools ISO or manual driver install is needed. The device's connected network is shared
+automatically; Windows does not scan for or select the device's Wi-Fi network.
 
 ### The display driver
 
-Paralleli's machine has a display adapter (virtio-gpu) whose monitor is exactly the size chosen in
-Settings. With its driver, **viogpudo** from the [virtio-win](https://github.com/virtio-win/virtio-win-pkg-scripts)
-drivers, Windows treats the phone as a real display of that size: it always starts at that
-resolution, with no manual step, and the pointer is drawn by the app instead of by Windows. An image
-that has run under QEMU, UTM or another virtio hypervisor usually has the driver already; otherwise
-install the virtio-win guest tools inside Windows once.
-
-Without the driver Windows draws into the firmware's boot framebuffer with its basic display driver.
-That works, but Windows then reuses the desktop size it last had (often 800×600 or 1024×768) and
-scales it into the middle of the screen. Paralleli notices, keeps touch lined up, and shows a hint;
-the manual fix is **Settings › System › Display › Display resolution** in Windows, picking the size
-Paralleli booted at.
+Windows uses its built-in Microsoft Basic Display Driver with the firmware framebuffer. The
+resolution is selected in Paralleli before Windows starts; no virtio display driver is required.
 
 ### Filling the whole screen
 

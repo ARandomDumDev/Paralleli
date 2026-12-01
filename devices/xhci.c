@@ -131,19 +131,28 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
-/* USB Mass Storage Bulk-Only Transport, exposed as a read-only CD-ROM. */
-static const uint8_t msc_device_desc[18] = {
-    18, 1, 0x00, 0x02, 0, 0, 0, 64,
-    0xf4, 0x1a, 0x01, 0x10,
+/* Composite CDC/RNDIS device, using Windows' inbox USB RNDIS transport and miniport. */
+static const uint8_t rndis_device_desc[18] = {
+    18, 1, 0x00, 0x02, 0xe0, 0x01, 0x03, 64,
+    0x25, 0x05, 0xa2, 0xa4,
     0x00, 0x01, 1, 2, 3, 1,
 };
 
-static const uint8_t msc_config_desc[32] = {
-    9, 2, 32, 0, 1, 1, 0, 0x80, 50,
-    9, 4, 0, 0, 2, 8, 6, 0x50, 0,
-    7, 5, 0x02, 2, 0, 2, 0, /* bulk OUT, 512-byte packets */
-    7, 5, 0x81, 2, 0, 2, 0, /* bulk IN, 512-byte packets */
+static const uint8_t rndis_config_desc[] = {
+    9, 2, 84, 0, 2, 1, 0, 0x80, 50,
+    8, 0x0b, 0, 2, 0x02, 0x02, 0x01, 0,
+    9, 4, 0, 0, 1, 0x02, 0x02, 0xff, 0,
+    5, 0x24, 0x00, 0x10, 0x01,
+    5, 0x24, 0x01, 0x00, 1,
+    4, 0x24, 0x02, 0x00,
+    5, 0x24, 0x06, 0, 1,
+    7, 5, 0x83, 3, 8, 0, 0x10,
+    9, 4, 1, 0, 0, 0x0a, 0, 0, 0,
+    9, 4, 1, 1, 2, 0x0a, 0, 0, 0,
+    7, 5, 0x04, 2, 0x00, 0x02, 0,
+    7, 5, 0x84, 2, 0x00, 0x02, 0,
 };
+_Static_assert(sizeof rndis_config_desc == 84, "RNDIS configuration descriptor length");
 
 static const char *const strings[] = {
     NULL,
@@ -154,11 +163,11 @@ static const char *const strings[] = {
     "TAB01",
 };
 
-static const char *const msc_strings[] = {
+static const char *const rndis_strings[] = {
     NULL,
     "Paralleli",
-    "Windows Drivers",
-    "DRIVER01",
+    "USB Ethernet Adapter",
+    "RNDIS01",
 };
 
 static int xlog(void) {
@@ -516,11 +525,172 @@ static void set_ep_state(HvXhci *x, int slot, int dci, uint32_t state) {
     wr(x, ctx, &dw0, 4);
 }
 
-/* ---- control requests for the keyboard, tablet, and optional driver CD ---- */
+static int rndis_queue_response(HvXhci *x, const uint8_t *response, uint32_t len) {
+    if (len > sizeof x->rndis_responses[0] || x->rndis_response_tail - x->rndis_response_head >= 8) return 0;
+    uint32_t slot = x->rndis_response_tail++ % 8;
+    memcpy(x->rndis_responses[slot], response, len);
+    x->rndis_response_len[slot] = (uint16_t)len;
+    x->rndis_notify_pending = 1;
+    hv_machine_wake(x->m);
+    return 1;
+}
+
+static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
+    static const uint32_t supported[] = {
+        0x00010101, 0x00010102, 0x00010103, 0x00010104, 0x00010106, 0x00010107,
+        0x0001010a, 0x0001010b, 0x0001010c, 0x0001010d, 0x0001010e, 0x0001010f,
+        0x00010111, 0x00010113, 0x00010114, 0x00010115, 0x00010202, 0x00020101,
+        0x00020102, 0x00020103, 0x00020104, 0x00020105, 0x01010101, 0x01010102,
+        0x01010103, 0x01010104,
+    };
+    if (oid == 0x00010101) {
+        for (size_t i = 0; i < sizeof supported / sizeof supported[0]; i++) put_le32(data + i * 4, supported[i]);
+        return (uint32_t)sizeof supported;
+    }
+    if (oid == 0x01010101 || oid == 0x01010102) {
+        static const uint8_t mac[6] = {0x02, 0x57, 0x49, 0x4e, 0x00, 0x01};
+        memcpy(data, mac, sizeof mac);
+        return sizeof mac;
+    }
+    if (oid == 0x0001010d) {
+        static const char vendor[] = "Paralleli USB Ethernet";
+        memcpy(data, vendor, sizeof vendor);
+        return sizeof vendor;
+    }
+    if (oid == 0x01010103) return 0;
+
+    uint32_t value;
+    switch (oid) {
+    case 0x00010102: value = 0; break; /* hardware ready */
+    case 0x00010103:
+    case 0x00010104: value = 0; break; /* Ethernet */
+    case 0x00010106:
+    case 0x0001010a:
+    case 0x0001010b:
+    case 0x00010105:
+    case 0x0001010f: value = 1500; break;
+    case 0x00010107: value = 1000000; break; /* 100 Mbps, in units of 100 bits/s */
+    case 0x0001010c: value = 0x00ffffff; break;
+    case 0x0001010e: value = x->rndis_packet_filter; break;
+    case 0x00010111: value = 1514; break;
+    case 0x00010113: value = 0x0d; break;
+    case 0x00010114: value = 0; break; /* media connected */
+    case 0x00010115: value = 1; break;
+    case 0x00010202: value = 0; break; /* unspecified physical medium */
+    case 0x00020101:
+    case 0x00020102:
+    case 0x00020103:
+    case 0x00020104:
+    case 0x00020105: value = 0; break;
+    case 0x01010104: value = 32; break;
+    default: return UINT32_MAX;
+    }
+    put_le32(data, value);
+    return 4;
+}
+
+static void rndis_command(HvXhci *x) {
+    uint8_t response[512] = {0};
+    uint8_t *command = x->rndis_command;
+    uint32_t type = x->rndis_command_len >= 4 ? le32(command) : 0;
+    uint32_t request_id = x->rndis_command_len >= 12 ? le32(command + 8) : 0;
+    uint32_t len = 0;
+    switch (type) {
+    case 2: /* INITIALIZE_MSG */
+        if (x->rndis_command_len < 24) break;
+        put_le32(response, 0x80000002);
+        put_le32(response + 8, request_id);
+        put_le32(response + 12, 0);
+        put_le32(response + 16, 1); /* connectionless */
+        put_le32(response + 20, 0); /* 802.3 */
+        put_le32(response + 24, 1);
+        put_le32(response + 28, 65550);
+        put_le32(response + 32, 0);
+        put_le32(response + 36, 0);
+        put_le32(response + 40, 0);
+        len = 44;
+        break;
+    case 4: { /* QUERY_MSG */
+        if (x->rndis_command_len < 28) break;
+        uint8_t info[256] = {0};
+        uint32_t n = rndis_query_oid(x, le32(command + 12), info);
+        put_le32(response, 0x80000004);
+        put_le32(response + 8, request_id);
+        put_le32(response + 12, n == UINT32_MAX ? 0xc00000bb : 0);
+        if (n != UINT32_MAX) {
+            put_le32(response + 16, n);
+            put_le32(response + 20, 16); /* offset from RequestId */
+            memcpy(response + 24, info, n);
+            len = 24 + n;
+        } else {
+            len = 24;
+        }
+        break;
+    }
+    case 5: { /* SET_MSG */
+        if (x->rndis_command_len < 28) break;
+        uint32_t oid = le32(command + 12);
+        uint32_t info_len = le32(command + 16);
+        uint32_t info_off = le32(command + 20);
+        uint32_t info_at = 8 + info_off;
+        uint32_t status = 0;
+        if (info_at > x->rndis_command_len || info_len > x->rndis_command_len - info_at) {
+            status = 0xc0010015;
+        } else if (oid == 0x0001010e && info_len >= 4) {
+            x->rndis_packet_filter = le32(command + info_at);
+        } else if (oid != 0x01010103) {
+            status = 0xc00000bb;
+        }
+        put_le32(response, 0x80000005);
+        put_le32(response + 8, request_id);
+        put_le32(response + 12, status);
+        len = 16;
+        break;
+    }
+    case 6: /* RESET_MSG */
+        put_le32(response, 0x80000006);
+        put_le32(response + 8, 0);
+        put_le32(response + 12, 1); /* addressing reset */
+        len = 16;
+        break;
+    case 8: /* KEEPALIVE_MSG */
+        put_le32(response, 0x80000008);
+        put_le32(response + 8, request_id);
+        put_le32(response + 12, 0);
+        len = 16;
+        break;
+    case 3: /* HALT_MSG has no response */
+        break;
+    default:
+        break;
+    }
+    if (len) {
+        put_le32(response + 4, len);
+        if (!rndis_queue_response(x, response, len))
+            fprintf(stderr, "xhci: RNDIS response queue full\n");
+    }
+    x->rndis_command_len = 0;
+    x->rndis_command_expected = 0;
+}
+
+static void rndis_packet_transmit(HvXhci *x) {
+    if (x->rndis_out_len < 44 || le32(x->rndis_out) != 1) goto done;
+    uint32_t msg_len = le32(x->rndis_out + 4);
+    uint32_t data_offset = le32(x->rndis_out + 8);
+    uint32_t data_len = le32(x->rndis_out + 12);
+    uint32_t data_at = 8 + data_offset;
+    if (msg_len > x->rndis_out_len || data_at > msg_len || data_len > msg_len - data_at) goto done;
+    if (x->net_tx && data_len >= 14 && data_len <= 65535)
+        x->net_tx(x->net_opaque, x->rndis_out + data_at, data_len);
+done:
+    x->rndis_out_len = 0;
+}
+
+/* ---- control requests for the keyboard, tablet, and RNDIS adapter ---- */
 
 static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *out, int max) {
     int is_tab = sl->port == 2;
-    int is_msc = sl->port == 3;
+    int is_rndis = sl->port == 3;
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
@@ -529,14 +699,14 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     int len = 0;
     uint8_t tmp[128];
 
-    const uint8_t *dev_d = is_msc ? msc_device_desc : is_tab ? tab_device_desc : kbd_device_desc;
-    const uint8_t *cfg_d = is_msc ? msc_config_desc : is_tab ? tab_config_desc : kbd_config_desc;
+    const uint8_t *dev_d = is_rndis ? rndis_device_desc : is_tab ? tab_device_desc : kbd_device_desc;
+    const uint8_t *cfg_d = is_rndis ? rndis_config_desc : is_tab ? tab_config_desc : kbd_config_desc;
     const uint8_t *rep_d = is_tab ? tab_report_desc : kbd_report_desc;
-    int cfg_d_len = is_msc ? (int)sizeof(msc_config_desc) : (int)sizeof(kbd_config_desc);
+    int cfg_d_len = is_rndis ? (int)sizeof(rndis_config_desc) : (int)sizeof(kbd_config_desc);
     int rep_d_len = is_tab ? (int)sizeof(tab_report_desc) : (int)sizeof(kbd_report_desc);
-    const char *const *device_strings = is_msc ? msc_strings : strings;
-    size_t device_string_count = is_msc ? sizeof msc_strings / sizeof msc_strings[0] :
-                                          sizeof strings / sizeof strings[0];
+    const char *const *device_strings = is_rndis ? rndis_strings : strings;
+    size_t device_string_count = is_rndis ? sizeof rndis_strings / sizeof rndis_strings[0] :
+                                           sizeof strings / sizeof strings[0];
 
     if (type == 0x80 && req == 6) { /* GET_DESCRIPTOR (device) */
         uint8_t dt = value >> 8, idx = value & 0xff;
@@ -555,7 +725,7 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
             } else return -1;
         } else return -1;
     } else if (type == 0x81 && req == 6) { /* GET_DESCRIPTOR (interface): HID, report */
-        if (is_msc) return -1;
+        if (is_rndis) return -1;
         if ((value >> 8) == 0x22) src = rep_d, len = rep_d_len;
         else if ((value >> 8) == 0x21) src = cfg_d + 18, len = 9;
         else return -1;
@@ -568,17 +738,24 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     } else if (type == 0x00 && req == 9) { /* SET_CONFIGURATION */
         sl->configured = value & 0xff;
         return 0;
-    } else if (is_msc && type == 0xa1 && req == 0xfe) { /* GET_MAX_LUN */
-        tmp[0] = 0;
-        src = tmp, len = 1;
-    } else if (is_msc && type == 0x21 && req == 0xff) { /* MASS_STORAGE_RESET */
-        x->cbw_len = 0;
-        x->msc_data_len = x->msc_data_off = 0;
-        x->msc_read_left = 0;
-        x->msc_csw_pending = 0;
+    } else if (is_rndis && type == 0x21 && req == 0x00) { /* SEND_ENCAPSULATED_COMMAND */
+        uint16_t command_len = (uint16_t)(setup[6] | setup[7] << 8);
+        if (command_len > sizeof x->rndis_command) return -1;
+        x->rndis_command_len = 0;
+        x->rndis_command_expected = command_len;
         return 0;
+    } else if (is_rndis && type == 0xa1 && req == 0x01) { /* GET_ENCAPSULATED_RESPONSE */
+        if (x->rndis_response_head == x->rndis_response_tail) return 0;
+        uint32_t slot = x->rndis_response_head % 8;
+        len = x->rndis_response_len[slot];
+        if (len > max) len = max;
+        memcpy(out, x->rndis_responses[slot], (size_t)len);
+        x->rndis_response_head++;
+        return len;
     } else if (type == 0x81 && req == 10) { /* GET_INTERFACE */
-        tmp[0] = 0;
+        uint8_t interface = setup[4];
+        if (is_rndis && interface < 2) tmp[0] = sl->interface_alt[interface];
+        else tmp[0] = 0;
         src = tmp, len = 1;
     } else if (type == 0xa1 && req == 1) { /* GET_REPORT */
         if (is_tab) src = x->tab_state, len = 6;
@@ -595,8 +772,11 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     } else if (type == 0x21 && req == 0x0b) { /* SET_PROTOCOL */
         sl->protocol = (uint8_t)(value & 1);
         return 0;
-    } else if ((type & 0x60) == 0x20 || (type == 0x00 && (req == 1 || req == 3)) ||
-               (type == 0x01 && req == 11) || (type == 0x02 && (req == 1 || req == 3))) {
+    } else if ((type == 0x01 && req == 11) || (type & 0x60) == 0x20 ||
+               (type == 0x00 && (req == 1 || req == 3)) ||
+               (type == 0x02 && (req == 1 || req == 3))) {
+        if (is_rndis && type == 0x01 && req == 11 && setup[4] < 2)
+            sl->interface_alt[setup[4]] = (uint8_t)value;
         return 0;
     } else {
         return -1;
@@ -647,6 +827,12 @@ static void run_ep0(HvXhci *x, int slot) {
                 n = avail < want ? avail : want;
                 if (n) wr(x, buf, reply + reply_off, n);
                 reply_off += (int)n;
+            } else if (sl->port == 3 && setup[0] == 0x21 && setup[1] == 0x00) {
+                uint32_t remaining = x->rndis_command_expected - x->rndis_command_len;
+                n = remaining < want ? remaining : want;
+                if (n) rd(x, buf, x->rndis_command + x->rndis_command_len, n);
+                x->rndis_command_len += n;
+                if (x->rndis_command_len == x->rndis_command_expected) rndis_command(x);
             } else {
                 n = want;
             }
@@ -814,6 +1000,123 @@ static void run_msc_out(HvXhci *x, int slot) {
     }
 }
 
+static void run_rndis_out(HvXhci *x, int slot) {
+    HvXhciRing *r = &x->slots[slot].ep[8];
+    uint32_t trb[4];
+    uint64_t at;
+    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
+        int type = (trb[3] >> 10) & 0x3f;
+        int ioc = (trb[3] >> 5) & 1;
+        int ch = (trb[3] >> 4) & 1;
+        if (type == TRB_EVENT_DATA) {
+            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+            ring_advance(r);
+            if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, CC_SUCCESS, 0, slot, 8);
+            if (!ch) break;
+            continue;
+        }
+        if (type != TRB_NORMAL) {
+            ring_advance(r);
+            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 8);
+            if (!ch) break;
+            continue;
+        }
+        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
+        uint32_t want = trb[2] & 0x1ffff;
+        uint32_t room = sizeof x->rndis_out - x->rndis_out_len;
+        uint32_t n = want < room ? want : room;
+        if (n) rd(x, buf, x->rndis_out + x->rndis_out_len, n);
+        x->rndis_out_len += n;
+        ring_advance(r);
+        if (ioc) transfer_event(x, at, n < want ? CC_TRB_ERROR : CC_SUCCESS, want - n, slot, 8);
+        if (!ch) {
+            rndis_packet_transmit(x);
+            break;
+        }
+        if (n < want) {
+            x->rndis_out_len = 0;
+            break;
+        }
+    }
+}
+
+static void run_rndis_in(HvXhci *x, int slot) {
+    HvXhciRing *r = &x->slots[slot].ep[9];
+    uint32_t trb[4];
+    uint64_t at;
+    uint8_t packet[HV_XHCI_NET_FRAME_MAX];
+    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
+        int type = (trb[3] >> 10) & 0x3f;
+        int ioc = (trb[3] >> 5) & 1;
+        int ch = (trb[3] >> 4) & 1;
+        int isp = (trb[3] >> 2) & 1;
+        if (type == TRB_EVENT_DATA) {
+            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+            ring_advance(r);
+            if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, CC_SUCCESS, 0, slot, 9);
+            if (!ch) break;
+            continue;
+        }
+        if (type != TRB_NORMAL) {
+            ring_advance(r);
+            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 9);
+            if (!ch) break;
+            continue;
+        }
+        uint32_t frame_len = 0;
+        pthread_mutex_lock(&x->mu);
+        if (x->net_rx_head != x->net_rx_tail) {
+            uint32_t index = x->net_rx_head % HV_XHCI_NET_QUEUE;
+            frame_len = x->net_rx_len[index];
+            if (frame_len + 44 <= sizeof packet) {
+                put_le32(packet, 1);
+                put_le32(packet + 4, frame_len + 44);
+                put_le32(packet + 8, 36);
+                put_le32(packet + 12, frame_len);
+                memcpy(packet + 44, x->net_rx[index], frame_len);
+            } else {
+                frame_len = 0;
+            }
+        }
+        pthread_mutex_unlock(&x->mu);
+        if (!frame_len) break;
+        uint32_t total = frame_len + 44;
+        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
+        uint32_t want = trb[2] & 0x1ffff;
+        if (want < total) {
+            if (ioc || isp) transfer_event(x, at, CC_TRB_ERROR, want, slot, 9);
+            break;
+        }
+        wr(x, buf, packet, total);
+        ring_advance(r);
+        if (ioc || isp) transfer_event(x, at, total < want ? CC_SHORT_PACKET : CC_SUCCESS, want - total, slot, 9);
+        pthread_mutex_lock(&x->mu);
+        uint32_t index = x->net_rx_head++ % HV_XHCI_NET_QUEUE;
+        free(x->net_rx[index]);
+        x->net_rx[index] = NULL;
+        x->net_rx_len[index] = 0;
+        pthread_mutex_unlock(&x->mu);
+        if (!ch || total < want) break;
+    }
+}
+
+static void run_rndis_notify(HvXhci *x, int slot) {
+    if (!x->rndis_notify_pending) return;
+    HvXhciRing *r = &x->slots[slot].ep[7];
+    uint32_t trb[4];
+    uint64_t at;
+    if (!ring_peek(x, r, trb, &at) || ((trb[3] >> 10) & 0x3f) != TRB_NORMAL) return;
+    uint8_t notification[8] = {0xa1, 1, 0, 0, 0, 0, 0, 0};
+    uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
+    uint32_t want = trb[2] & 0x1ffff;
+    uint32_t n = want < sizeof notification ? want : (uint32_t)sizeof notification;
+    if (n) wr(x, buf, notification, n);
+    ring_advance(r);
+    transfer_event(x, at, n < sizeof notification ? CC_SHORT_PACKET : CC_SUCCESS,
+                   want - n, slot, 7);
+    x->rndis_notify_pending = x->rndis_response_head != x->rndis_response_tail;
+}
+
 static void run_ep_in(HvXhci *x) {
     pthread_mutex_lock(&x->mu);
     /* Port 1: Keyboard */
@@ -877,7 +1180,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     x->slots[slot].idle = 0;
     if (port == 1) x->kbd_slot = slot;
     else if (port == 2) x->tab_slot = slot;
-    else if (port == 3) x->media_slot = slot;
+    else if (port == 3) x->rndis_slot = slot;
     init_ring_from_ctx(x, slot, 1);
     return CC_SUCCESS;
 }
@@ -947,6 +1250,7 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
+                if (slot == x->rndis_slot) x->rndis_slot = 0;
                 if (slot == x->media_slot) x->media_slot = 0;
                 memset(&x->slots[slot], 0, sizeof x->slots[slot]);
             }
@@ -1073,11 +1377,12 @@ static void reset(HvXhci *x) {
     memset(x->slots, 0, sizeof x->slots);
     x->kbd_slot = 0;
     x->tab_slot = 0;
-    x->media_slot = 0;
-    x->cbw_len = 0;
-    x->msc_data_len = x->msc_data_off = 0;
-    x->msc_read_left = 0;
-    x->msc_csw_pending = 0;
+    x->rndis_slot = 0;
+    x->rndis_command_len = x->rndis_command_expected = 0;
+    x->rndis_response_head = x->rndis_response_tail = 0;
+    x->rndis_notify_pending = 0;
+    x->rndis_packet_filter = 0;
+    x->rndis_out_len = 0;
     ports_connect_init(x);
     update_irq(x);
 }
@@ -1240,8 +1545,11 @@ static void bar_write(HvPciDev *d, int bar, uint64_t off, uint64_t v, unsigned s
             if (state != 1) set_ep_state(x, slot, dci, 1);
             x->slots[slot].ep_running[dci] = 1;
             if (dci == 1) run_ep0(x, slot);
-            else if (x->slots[slot].port == 3 && dci == MSC_DCI_OUT) run_msc_out(x, slot);
-            else if (x->slots[slot].port == 3 && dci == MSC_DCI_IN) run_msc_in(x, slot);
+            else if (x->slots[slot].port == 3 && dci == 7) run_rndis_notify(x, slot);
+            else if (x->slots[slot].port == 3 && dci == 8) run_rndis_out(x, slot);
+            else if (x->slots[slot].port == 3 && dci == 9) run_rndis_in(x, slot);
+            else if (x->slots[slot].port == 3 && x->media_fd >= 0 && dci == MSC_DCI_OUT) run_msc_out(x, slot);
+            else if (x->slots[slot].port == 3 && x->media_fd >= 0 && dci == MSC_DCI_IN) run_msc_in(x, slot);
             else if (dci == HID_DCI_IN) run_ep_in(x);
         }
     }
@@ -1328,30 +1636,45 @@ void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down) {
 }
 
 void hv_xhci_poll(HvXhci *x) {
-    if (!x || (x->rhead == x->rtail && x->thead == x->ttail)) return;
-    run_ep_in(x);
+    if (!x) return;
+    if (x->rhead != x->rtail || x->thead != x->ttail) run_ep_in(x);
+    if (x->rndis_slot) {
+        int slot = x->rndis_slot;
+        if (x->slots[slot].ep_running[7]) run_rndis_notify(x, slot);
+        if (x->slots[slot].ep_running[9]) run_rndis_in(x, slot);
+    }
 }
 
-HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus, const char *media_path) {
+void hv_xhci_set_network(HvXhci *x, void (*transmit)(void *, const uint8_t *, uint32_t), void *opaque) {
+    if (!x) return;
+    x->net_tx = transmit;
+    x->net_opaque = opaque;
+}
+
+int hv_xhci_network_receive(HvXhci *x, const uint8_t *frame, uint32_t len) {
+    if (!x || !frame || len < 14 || len + 44 > HV_XHCI_NET_FRAME_MAX) return 0;
+    uint8_t *copy = malloc(len);
+    if (!copy) return 0;
+    memcpy(copy, frame, len);
+    pthread_mutex_lock(&x->mu);
+    if (x->net_rx_tail - x->net_rx_head >= HV_XHCI_NET_QUEUE) {
+        pthread_mutex_unlock(&x->mu);
+        free(copy);
+        return 0;
+    }
+    uint32_t index = x->net_rx_tail++ % HV_XHCI_NET_QUEUE;
+    x->net_rx[index] = copy;
+    x->net_rx_len[index] = len;
+    pthread_mutex_unlock(&x->mu);
+    hv_machine_wake(x->m);
+    return 1;
+}
+
+HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
     HvXhci *x = calloc(1, sizeof *x);
     if (!x) return NULL;
     x->media_fd = -1;
-    if (media_path && *media_path) {
-        struct stat st;
-        uint8_t iso_id[5];
-        x->media_fd = open(media_path, O_RDONLY);
-        if (x->media_fd < 0 || fstat(x->media_fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-            st.st_size < 17 * MSC_BLOCK_SIZE || st.st_size % MSC_BLOCK_SIZE != 0 ||
-            pread(x->media_fd, iso_id, sizeof iso_id, 16 * MSC_BLOCK_SIZE + 1) != (ssize_t)sizeof iso_id ||
-            memcmp(iso_id, "CD001", sizeof iso_id) != 0) {
-            fprintf(stderr, "xhci: invalid driver ISO %s\n", media_path);
-            if (x->media_fd >= 0) close(x->media_fd);
-            x->media_fd = -1;
-        } else {
-            x->media_size = (uint64_t)st.st_size;
-        }
-    }
-    x->nports = x->media_fd >= 0 ? HV_XHCI_MAX_PORTS : HV_XHCI_BASE_PORTS;
+    x->nports = HV_XHCI_PORTS;
     x->m = m;
     pthread_mutex_init(&x->mu, NULL);
     hv_pci_init(&x->pci, 0x1b36, 0x000d, 0x0c033000u, 0x1af4, 0x1100);
@@ -1364,7 +1687,6 @@ HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus, const char *media_path) {
     x->pci.config[0x60] = 0x30; /* SBRN: USB 3.0 */
     x->pci.config[0x61] = 0x20; /* FLADJ */
     if (hv_pcie_attach(bus, &x->pci) < 0) {
-        if (x->media_fd >= 0) close(x->media_fd);
         free(x);
         return NULL;
     }

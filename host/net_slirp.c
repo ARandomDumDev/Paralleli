@@ -5,7 +5,7 @@
    libslirp is not thread-safe, so it lives on one thread with its sockets and
    timers. Frames the guest sends are queued to it (and the thread woken through
    a pipe); frames for the guest are queued the other way and handed to the
-   virtio-net device on the CPU thread (hv_net_poll), which may only take them
+   USB RNDIS device on the CPU thread (hv_net_poll), which may only take them
    when the guest has posted receive buffers. */
 #include "net_slirp.h"
 #include "share.h"
@@ -48,7 +48,7 @@ typedef struct Timer {
 } Timer;
 
 static Slirp *slirp;
-static HvVirtioNet *net;
+static HvXhci *usb;
 static HvMachine *machine;
 static Queue to_guest, to_host;
 static int wake_pipe[2];
@@ -383,14 +383,14 @@ static void transmit(void *opaque, const uint8_t *frame, uint32_t len) {
 }
 
 void hv_net_poll(void) {
-    if (!net) return;
+    if (!usb) return;
     for (;;) {
         pthread_mutex_lock(&to_guest.mu);
         Frame f = {0, NULL};
         if (to_guest.head != to_guest.tail) f = to_guest.f[to_guest.head % QUEUE];
         pthread_mutex_unlock(&to_guest.mu);
         if (!f.data) return;
-        if (!hv_virtio_net_receive(net, f.data, f.len)) return; /* no buffer posted yet: try again later */
+        if (!hv_xhci_network_receive(usb, f.data, f.len)) return;
         hv_net_rx_frames++;
         pthread_mutex_lock(&to_guest.mu);
         to_guest.head++;
@@ -399,7 +399,7 @@ void hv_net_poll(void) {
     }
 }
 
-int hv_net_attach(HvMachine *m, HvVirtioNet *n) {
+int hv_net_attach(HvMachine *m, HvXhci *x) {
     machine = m;
     pthread_mutex_init(&to_guest.mu, NULL);
     pthread_mutex_init(&to_host.mu, NULL);
@@ -434,8 +434,8 @@ int hv_net_attach(HvMachine *m, HvVirtioNet *n) {
         inet_pton(AF_INET, HV_SHARE_ADDR, &addr);
         if (slirp_add_unix(slirp, share_socket, &addr, 80) != 0) fprintf(stderr, "hengevm: net: no route to the shared folder\n");
     }
-    net = n;
-    n->transmit = transmit;
+    usb = x;
+    hv_xhci_set_network(x, transmit, NULL);
     pthread_t t;
     pthread_create(&t, NULL, net_thread, NULL);
     return 0;

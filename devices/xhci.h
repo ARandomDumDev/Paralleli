@@ -8,14 +8,15 @@
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
-   - Port 3: Optional read-only USB CD-ROM for guest drivers
+   - Port 3: USB RNDIS network adapter
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_MAX_PORTS 3
-#define HV_XHCI_BASE_PORTS 2
+#define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
+#define HV_XHCI_NET_QUEUE 64
+#define HV_XHCI_NET_FRAME_MAX 65550
 
 typedef struct HvXhciRing {
     uint64_t dequeue; /* guest PA of the next TRB */
@@ -30,6 +31,7 @@ typedef struct HvXhciSlot {
     uint8_t idle;
     HvXhciRing ep[HV_XHCI_EPS];
     int ep_running[HV_XHCI_EPS];
+    uint8_t interface_alt[2];
 } HvXhciSlot;
 
 typedef struct HvXhci {
@@ -41,7 +43,7 @@ typedef struct HvXhci {
     uint64_t dcbaap;
     HvXhciRing cmd;
     int cmd_running;
-    uint32_t portsc[HV_XHCI_MAX_PORTS];
+    uint32_t portsc[HV_XHCI_PORTS];
     /* interrupters and their event rings */
     struct HvXhciIntr {
         uint32_t iman, imod, erstsz;
@@ -54,6 +56,7 @@ typedef struct HvXhci {
     HvXhciSlot slots[HV_XHCI_SLOTS + 1];
     int kbd_slot;
     int tab_slot;
+    int rndis_slot;
     int media_slot;
 
     int media_fd;
@@ -67,6 +70,20 @@ typedef struct HvXhci {
     uint8_t msc_csw[13];
     int msc_csw_pending;
     uint8_t msc_sense_key, msc_sense_asc, msc_sense_ascq;
+    uint8_t rndis_command[4096];
+    uint32_t rndis_command_len, rndis_command_expected;
+    uint8_t rndis_responses[8][512];
+    uint16_t rndis_response_len[8];
+    uint8_t rndis_response_head, rndis_response_tail;
+    int rndis_notify_pending;
+    uint32_t rndis_packet_filter;
+    uint8_t rndis_out[HV_XHCI_NET_FRAME_MAX];
+    uint32_t rndis_out_len;
+    uint8_t *net_rx[HV_XHCI_NET_QUEUE];
+    uint32_t net_rx_len[HV_XHCI_NET_QUEUE];
+    uint32_t net_rx_head, net_rx_tail;
+    void (*net_tx)(void *opaque, const uint8_t *frame, uint32_t len);
+    void *net_opaque;
 
     pthread_mutex_t mu;
     /* Port 1 keyboard reports (8 bytes each) */
@@ -81,7 +98,9 @@ typedef struct HvXhci {
     uint64_t delivered;
 } HvXhci;
 
-HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus, const char *media_path);
+HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus);
+void hv_xhci_set_network(HvXhci *x, void (*transmit)(void *, const uint8_t *, uint32_t), void *opaque);
+int hv_xhci_network_receive(HvXhci *x, const uint8_t *frame, uint32_t len);
 /* Any thread: HID usage page 7 key down/up (e.g. 4 = A; 0xe0-0xe7 modifiers). */
 void hv_xhci_key(HvXhci *x, uint8_t usage, int down);
 /* Any thread: Linux input key code down/up. */

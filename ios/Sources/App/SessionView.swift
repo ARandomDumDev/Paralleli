@@ -345,7 +345,7 @@ struct SessionView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Windows is set to a smaller desktop")
                     .font(.footnote.weight(.semibold))
-                Text("Windows has no driver for Caterpillar's display, so it reuses an old desktop size. Install the virtio-win display driver (viogpudo) in Windows and it will always match the screen. Until then: Settings › System › Display › Display resolution › \(vm.guestSize.width > 0 ? "\(Int(vm.guestSize.width)) × \(Int(vm.guestSize.height))" : "the recommended size"). Touch stays lined up meanwhile.")
+                Text("Windows is using its built-in display driver and kept a previous desktop size. Change it in Settings › System › Display › Display resolution › \(vm.guestSize.width > 0 ? "\(Int(vm.guestSize.width)) × \(Int(vm.guestSize.height))" : "the recommended size"). Touch stays lined up meanwhile.")
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

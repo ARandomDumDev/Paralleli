@@ -37,7 +37,6 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, assign) uint64_t preferredRamMB;   /* 0 = as much as the device allows */
 @property (nonatomic, assign) int preferredCPUs;         /* 0 = 4 */
 @property (nonatomic, assign) BOOL diagnosticsEnabled;   /* write boot_status.txt and latest_screen.png to Documents */
-@property (nonatomic, assign) BOOL mountDriverMedia;    /* attach network-drivers.iso for this VM start only */
 
 /* Where the machine's files live (Documents/Machines/Win11 unless code.fd sits in Documents). */
 @property (nonatomic, readonly) NSString *machineDirectory;
