@@ -12,7 +12,13 @@ BZ2_SHA256="c023444108b7a132fdebf70c4765cd2dd9af2a9ff7d001a743aaabe87c20a458"
 FD_SHA256="47765fe344818cbc464b1c14ae658fb4b854f5c2ceffa982411731eb4865594d"
 
 mkdir -p "$OUT"
-sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+sha() {
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | cut -d' ' -f1
+    else
+        sha256sum "$1" | cut -d' ' -f1
+    fi
+}
 
 if [ -f "$OUT/code.fd" ] && [ "$(sha "$OUT/code.fd")" = "$FD_SHA256" ] && [ -s "$OUT/edk2-licenses.txt" ]; then
     echo "firmware already in $OUT"
