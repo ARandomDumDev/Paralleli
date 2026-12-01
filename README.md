@@ -137,7 +137,11 @@ looks small.
 
 ## Build
 
-Needs a Mac with Xcode and `brew install xcodegen meson ninja pkgconf`.
+On macOS, use Xcode and `brew install xcodegen meson ninja pkgconf`. The GitHub Actions workflow
+builds the device IPA on Ubuntu with [xtool](https://github.com/xtool-org/xtool),
+[XcodeGen](https://github.com/yonaskolb/XcodeGen), the Linux
+[actool](https://github.com/pendo324/actool) reimplementation, and
+[ldid](https://github.com/ProcursusTeam/ldid).
 
 ```bash
 scripts/build_ipa.sh              # dist/Paralleli.ipa and dist/Paralleli.zip
@@ -148,6 +152,15 @@ The first run downloads and cross-compiles libffi, glib and libslirp, and fetche
 that QEMU distributes (pinned by checksum). `BUNDLE_ID=com.example.paralleli scripts/build_ipa.sh`
 builds under another bundle identifier (the default is `com.arandomdumdev.paralleli`). Paralleli is
 installed as its own app; existing machine images can be moved into `Files › Paralleli › Machines`.
+
+The Linux CI build also needs a Darwin Swift SDK extracted from Xcode 27 (Swift 6.4). Apple does not
+permit redistributing Xcode or its SDK, so keep a compressed `.tar.zst` containing the
+`darwin.artifactbundle` at its root in private storage and configure the `IOS_DARWIN_SDK_URL` Actions
+secret and the matching
+`IOS_DARWIN_SDK_SHA256` repository variable. Forked pull requests without access to that secret skip
+the IPA build; tagged and manually dispatched builds fail with a setup error if it is missing. The
+Linux IPA is ad-hoc signed with its JIT entitlement; sideloading tools still need to sign it with your
+own certificate before installation.
 
 The Simulator build runs the whole machine, JIT included, because a Simulator app is a Mac process.
 That makes it a real test bed: put a `windows11.img` (or a symbolic link to one) in the app's

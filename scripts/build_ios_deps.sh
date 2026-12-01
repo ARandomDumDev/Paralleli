@@ -28,27 +28,42 @@ mkdir -p "$DL" "$SRC" "$PREFIX" "$STAMPS" "$OUT_DEPS/lib" "$OUT_DEPS/include"
 
 ARCH=arm64
 SDKMINVER=17.0
-NCPU="$(sysctl -n hw.ncpu)"
-SDKROOT="$(xcrun --sdk $SDK --show-sdk-path)"
+NCPU="$(getconf _NPROCESSORS_ONLN)"
 if [ "$VARIANT" = simulator ]; then
     CFLAGS_TARGET="-target $ARCH-apple-ios$SDKMINVER-simulator"
 else
     CFLAGS_TARGET="-target $ARCH-apple-ios$SDKMINVER"
 fi
 
-export CC="$(xcrun --sdk $SDK --find clang) $CFLAGS_TARGET"
-export CXX="$(xcrun --sdk $SDK --find clang++) $CFLAGS_TARGET"
-export OBJCC="$(xcrun --sdk $SDK --find clang)"
-export AR="$(xcrun --sdk $SDK --find ar)"
-export NM="$(xcrun --sdk $SDK --find nm)"
-export RANLIB="$(xcrun --sdk $SDK --find ranlib)"
-export STRIP="$(xcrun --sdk $SDK --find strip)"
+if command -v xcrun >/dev/null 2>&1; then
+    SDKROOT="$(xcrun --sdk "$SDK" --show-sdk-path)"
+    CLANG="$(xcrun --sdk "$SDK" --find clang)"
+    CLANGXX="$(xcrun --sdk "$SDK" --find clang++)"
+    export AR="$(xcrun --sdk "$SDK" --find ar)"
+    export NM="$(xcrun --sdk "$SDK" --find nm)"
+    export RANLIB="$(xcrun --sdk "$SDK" --find ranlib)"
+    export STRIP="$(xcrun --sdk "$SDK" --find strip)"
+    TARGET_FLAGS="-arch $ARCH -isysroot $SDKROOT"
+else
+    SDKROOT="${IOS_SDKROOT:?Set IOS_SDKROOT to the iPhoneOS SDK when building on Linux.}"
+    CLANG="$(command -v clang)"
+    CLANGXX="$(command -v clang++)"
+    export AR="$(command -v llvm-ar)"
+    export NM="$(command -v llvm-nm)"
+    export RANLIB="$(command -v llvm-ranlib)"
+    export STRIP="$(command -v llvm-strip)"
+    TARGET_FLAGS="-target $ARCH-apple-ios$SDKMINVER -isysroot $SDKROOT"
+fi
 
-export CFLAGS="-arch $ARCH -isysroot $SDKROOT -I$PREFIX/include $CFLAGS_TARGET -O2"
+export CC="$CLANG $CFLAGS_TARGET"
+export CXX="$CLANGXX $CFLAGS_TARGET"
+export OBJCC="$CLANG"
+
+export CFLAGS="$TARGET_FLAGS -I$PREFIX/include $CFLAGS_TARGET -O2"
 export CXXFLAGS="$CFLAGS"
-export CPPFLAGS="-arch $ARCH -isysroot $SDKROOT -I$PREFIX/include $CFLAGS_TARGET"
+export CPPFLAGS="$TARGET_FLAGS -I$PREFIX/include $CFLAGS_TARGET"
 export OBJCFLAGS="$CFLAGS"
-export LDFLAGS="-arch $ARCH -isysroot $SDKROOT -L$PREFIX/lib $CFLAGS_TARGET"
+export LDFLAGS="$TARGET_FLAGS -L$PREFIX/lib $CFLAGS_TARGET"
 
 export PKG_CONFIG="$(command -v pkg-config)"
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig"

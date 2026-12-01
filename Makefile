@@ -82,8 +82,17 @@ IOS_TARGET = arm64-apple-ios17.0
 IB = build/ios
 IOS_DEPS ?= ios/deps
 endif
-IOS_SDK = $(shell xcrun --sdk $(IOS_PLATFORM) --show-sdk-path)
-IOS_CC = xcrun --sdk $(IOS_PLATFORM) clang -target $(IOS_TARGET) -isysroot $(IOS_SDK)
+ifeq ($(shell uname -s),Linux)
+IOS_SDKROOT ?=
+ifeq ($(strip $(IOS_SDKROOT)),)
+$(error Set IOS_SDKROOT to the iPhoneOS SDK when building iOS libraries on Linux)
+endif
+IOS_CC = clang -target $(IOS_TARGET) -isysroot $(IOS_SDKROOT)
+IOS_AR = llvm-ar
+else
+IOS_SDKROOT = $(shell xcrun --sdk $(IOS_PLATFORM) --show-sdk-path)
+IOS_CC = xcrun --sdk $(IOS_PLATFORM) clang -target $(IOS_TARGET) -isysroot $(IOS_SDKROOT)
+endif
 IOS_SLIRP_INC ?= $(IOS_DEPS)/include/slirp
 IOS_CFLAGS = -std=c11 -Wall -Wextra -O2 -g -Icore -Ihost -Idevices -I$(IOS_SLIRP_INC)
 IOS_OBJCFLAGS = -fobjc-arc -Wall -Wextra -O2 -g -Icore -Ihost -Idevices
@@ -106,9 +115,15 @@ $(IB)/devices/fb_metal.o: devices/fb_metal.m devices/*.h core/*.h host/*.h
 $(IB)/host/enter.o: host/enter.S
 	@mkdir -p $(dir $@)
 	$(IOS_CC) -c $< -o $@
+ifeq ($(shell uname -s),Linux)
+$(IB)/libwinvm.a: $(IOS_OBJ)
+	rm -f $@
+	$(IOS_AR) rcs $@ $(IOS_OBJ)
+else
 $(IB)/libwinvm.a: $(IOS_OBJ)
 	rm -f $@
 	xcrun --sdk $(IOS_PLATFORM) libtool -static -o $@ $(IOS_OBJ)
+endif
 
 ios-lib: $(IB)/libwinvm.a
 
