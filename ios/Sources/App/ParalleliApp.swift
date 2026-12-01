@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 @main
-struct CaterpillarApp: App {
+struct ParalleliApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var vm = VMController()
     @Environment(\.scenePhase) private var scenePhase

@@ -1,6 +1,6 @@
-name: Caterpillar
+name: Paralleli
 options:
-  bundleIdPrefix: com.sytsu
+  bundleIdPrefix: com.arandomdumdev
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -15,7 +15,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
-  Caterpillar:
+  Paralleli:
     type: application
     platform: iOS
     sources:
@@ -37,7 +37,7 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleDisplayName: Caterpillar
+        CFBundleDisplayName: Paralleli
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -62,19 +62,19 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
     entitlements:
-      path: Caterpillar.entitlements
+      path: Paralleli.entitlements
       properties:
         get-task-allow: true
     settings:
       base:
         # Override with BUNDLE_ID=... scripts/build_ipa.sh.
-        PRODUCT_BUNDLE_IDENTIFIER: com.sytsu.caterpillar
-        PRODUCT_NAME: Caterpillar
+        PRODUCT_BUNDLE_IDENTIFIER: com.arandomdumdev.paralleli
+        PRODUCT_NAME: Paralleli
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
-        SWIFT_OBJC_BRIDGING_HEADER: $(PROJECT_DIR)/Sources/Native/Caterpillar-Bridging-Header.h
+        SWIFT_OBJC_BRIDGING_HEADER: $(PROJECT_DIR)/Sources/Native/Paralleli-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - $(inherited)
           - $(PROJECT_DIR)/../core
@@ -110,33 +110,33 @@ targets:
       - sdk: UniformTypeIdentifiers.framework
       - sdk: GameController.framework
 
-  CaterpillarUITests:
+  ParalleliUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - path: UITests
     dependencies:
-      - target: Caterpillar
+      - target: Paralleli
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.sytsu.caterpillar.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.arandomdumdev.paralleli.uitests
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
-        TEST_TARGET_NAME: Caterpillar
+        TEST_TARGET_NAME: Paralleli
 
 schemes:
-  Caterpillar:
+  Paralleli:
     build:
       targets:
-        Caterpillar: all
-        CaterpillarUITests: [test]
+        Paralleli: all
+        ParalleliUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - CaterpillarUITests
+        - ParalleliUITests
     archive:
       config: Release

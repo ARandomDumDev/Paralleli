@@ -103,7 +103,7 @@ final class GuestKeyboard {
     static let shared = GuestKeyboard()
 
     private let bridge = WinIOSBridge.shared
-    private let queue = DispatchQueue(label: "caterpillar.keys", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "paralleli.keys", qos: .userInteractive)
 
     /// Modifiers tapped on the key bar; they apply to the next key, then let go.
     private(set) var armed: Set<UInt8> = []

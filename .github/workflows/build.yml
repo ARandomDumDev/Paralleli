@@ -1,4 +1,4 @@
-name: Build IPA
+name: Build Paralleli
 
 on:
   workflow_dispatch:
@@ -53,13 +53,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
-        run: python3 scripts/make_source.py dist/Caterpillar.ipa > dist/repo.json
+        run: |
+          python3 scripts/make_source.py dist/Paralleli.ipa > dist/repo.json
+          (cd dist && zip -q -u Paralleli.zip repo.json)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Caterpillar-${{ steps.version.outputs.version }}
+          name: Paralleli-${{ steps.version.outputs.version }}
           path: |
-            dist/Caterpillar.ipa
+            dist/Paralleli.ipa
+            dist/Paralleli.zip
             dist/repo.json
 
       - name: Release
@@ -68,5 +71,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --title "Caterpillar ${GITHUB_REF_NAME#v}" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/Caterpillar.ipa dist/repo.json --clobber
+            gh release create "$GITHUB_REF_NAME" --title "Paralleli ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/Paralleli.ipa dist/Paralleli.zip dist/repo.json --clobber

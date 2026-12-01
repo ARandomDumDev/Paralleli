@@ -23,6 +23,7 @@ final class VMController: ObservableObject {
     @Published private(set) var jitLive = false
     @Published private(set) var jitStatus = ""
     @Published private(set) var hasDisk = false
+    @Published private(set) var diskFileName = ""
     @Published private(set) var diskDescription = ""
     @Published private(set) var hasFirmware = false
     @Published private(set) var bundledFirmware = false
@@ -107,7 +108,7 @@ final class VMController: ObservableObject {
         guard canStart else { return }
         if case .stopped = phase {
             // The engine keeps one machine per launch.
-            notice = "Close Caterpillar and open it again to start Windows once more."
+            notice = "Close Paralleli and open it again to start Windows once more."
             return
         }
         applyMachineSettings()
@@ -240,7 +241,9 @@ final class VMController: ObservableObject {
         hasFirmware = bridge.hasFirmware
         bundledFirmware = bridge.usesBundledFirmware
         hasDisk = bridge.hasDiskImage
-        diskDescription = describeDisk()
+        let disk = diskInfo()
+        diskFileName = disk.name
+        diskDescription = disk.description
         unpackProgress = bridge.unpackProgress
 
         if bridge.isVMRunning {
@@ -289,16 +292,16 @@ final class VMController: ObservableObject {
         }
     }
 
-    private func describeDisk() -> String {
+    private func diskInfo() -> (name: String, description: String) {
         let folder = machineFolder as NSString
         for name in ["windows11.img", "windows11.hvsparse"] {
             let path = folder.appendingPathComponent(name)
             guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
                   let size = attrs[.size] as? NSNumber else { continue }
             let text = ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
-            return name.hasSuffix("hvsparse") ? "\(text), packed" : text
+            return (name, name.hasSuffix("hvsparse") ? "\(text) · packed" : text)
         }
-        return ""
+        return ("", "")
     }
 
 }

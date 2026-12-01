@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Build Caterpillar.
-#   scripts/build_ipa.sh              -> dist/Caterpillar.ipa (unsigned; install with a sideloading tool)
-#   scripts/build_ipa.sh simulator    -> build/sim/Caterpillar.app for the iOS Simulator
+# Build Paralleli.
+#   scripts/build_ipa.sh              -> dist/Paralleli.ipa and dist/Paralleli.zip
+#   scripts/build_ipa.sh simulator    -> build/sim/Paralleli.app for the iOS Simulator
 # Needs Xcode, `brew install xcodegen meson ninja pkgconf`, and a network connection the first time
 # (dependencies and firmware are downloaded once).
 # Environment: BUNDLE_ID (default: the project's), VERSION, BUILD_NUMBER.
@@ -42,21 +42,21 @@ OVERRIDES=()
 [ -n "${BUILD_NUMBER:-}" ] && OVERRIDES+=("CURRENT_PROJECT_VERSION=$BUILD_NUMBER")
 
 if [ "$VARIANT" = simulator ]; then
-    run_xcodebuild -project ios/Caterpillar.xcodeproj -scheme Caterpillar -configuration Debug \
+    run_xcodebuild -project ios/Paralleli.xcodeproj -scheme Paralleli -configuration Debug \
         -sdk iphonesimulator -arch arm64 -derivedDataPath build/DerivedData-sim \
         ONLY_ACTIVE_ARCH=YES ${OVERRIDES[@]+"${OVERRIDES[@]}"} build
     rm -rf build/sim && mkdir -p build/sim
-    cp -R build/DerivedData-sim/Build/Products/Debug-iphonesimulator/Caterpillar.app build/sim/
-    echo "built build/sim/Caterpillar.app"
+    cp -R build/DerivedData-sim/Build/Products/Debug-iphonesimulator/Paralleli.app build/sim/
+    echo "built build/sim/Paralleli.app"
     exit 0
 fi
 
-run_xcodebuild -project ios/Caterpillar.xcodeproj -scheme Caterpillar -configuration Release \
+run_xcodebuild -project ios/Paralleli.xcodeproj -scheme Paralleli -configuration Release \
     -sdk iphoneos -arch arm64 -derivedDataPath build/DerivedData \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     ${OVERRIDES[@]+"${OVERRIDES[@]}"} build
 
-APP="build/DerivedData/Build/Products/Release-iphoneos/Caterpillar.app"
+APP="build/DerivedData/Build/Products/Release-iphoneos/Paralleli.app"
 [ -d "$APP" ] || { echo "build produced no app" >&2; exit 1; }
 
 # Ad-hoc signature carrying the entitlements, so tools that keep them (TrollStore) see
@@ -65,9 +65,10 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"
-codesign --force --sign - --entitlements ios/Caterpillar.entitlements "$STAGE/Payload/Caterpillar.app"
+codesign --force --sign - --entitlements ios/Paralleli.entitlements "$STAGE/Payload/Paralleli.app"
 
 mkdir -p dist
-rm -f dist/Caterpillar.ipa
-( cd "$STAGE" && zip -qry "$ROOT/dist/Caterpillar.ipa" Payload )
-ls -lh dist/Caterpillar.ipa
+rm -f dist/Paralleli.ipa dist/Paralleli.zip
+( cd "$STAGE" && zip -qry "$ROOT/dist/Paralleli.ipa" Payload )
+( cd "$ROOT/dist" && zip -q Paralleli.zip Paralleli.ipa )
+ls -lh dist/Paralleli.ipa dist/Paralleli.zip

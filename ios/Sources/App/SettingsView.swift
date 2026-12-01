@@ -117,7 +117,7 @@ struct SettingsView: View {
         } header: {
             Text("General")
         } footer: {
-            Text("The Shared folder in Files › Caterpillar is reachable from Windows at http://10.0.2.4/. Diagnostics keeps boot_status.txt and a screenshot of the first minutes in the Caterpillar folder.")
+            Text("The Shared folder in Files › Paralleli is reachable from Windows at http://10.0.2.4/. Diagnostics keeps boot_status.txt and a screenshot of the first minutes in the Paralleli folder.")
         }
     }
 
@@ -129,7 +129,7 @@ struct SettingsView: View {
         } header: {
             Text("About")
         } footer: {
-            Text("Caterpillar is free software under the GNU GPL, version 2 or later. It is a fork of WindowsiOS by Ammaar Reshi. Windows is a trademark of Microsoft; Caterpillar is not affiliated with or endorsed by Microsoft.")
+            Text("Paralleli is free software under the GNU GPL, version 2 or later. Windows is a trademark of Microsoft; Paralleli is not affiliated with or endorsed by Microsoft.")
         }
     }
 }

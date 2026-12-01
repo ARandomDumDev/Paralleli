@@ -2,7 +2,8 @@
 
 Windows 11 on ARM, running on an iPhone or iPad.
 
-Paralleli is based on [Caterpillar](https://github.com/sytsu/Caterpillar), which in turn builds on
+Paralleli continues an open-source iOS virtualization project whose earlier releases are archived
+[here](https://github.com/sytsu/Caterpillar), and builds on
 [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The engine is the same:
 its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows boots on (UEFI,
 ACPI, NVMe, xHCI, USB RNDIS networking, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
@@ -13,7 +14,7 @@ Ethernet adapter.
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
 > by Microsoft.
 
-## What is different from Caterpillar
+## Highlights
 - Faster speed
 - Internet through the device’s Wi-Fi or cellular connection (Windows sees virtual Ethernet)
 - More accurate About screen
@@ -48,7 +49,8 @@ and the screen no longer misses small changes such as the pointer moving over a 
 
 ## Install
 
-1. Download `Caterpillar.ipa` from [Releases](../../releases).
+1. Download `Paralleli.ipa` from [Releases](../../releases), or use `Paralleli.zip` for the
+   installer and AltStore/SideStore metadata together.
 2. Install it with a sideloading tool: Sideloadly, AltStore, SideStore, or TrollStore.
    For AltStore and SideStore you can add this source instead, and get updates in the app:
 
@@ -135,14 +137,14 @@ looks small.
 Needs a Mac with Xcode and `brew install xcodegen meson ninja pkgconf`.
 
 ```bash
-scripts/build_ipa.sh              # dist/Caterpillar.ipa (unsigned)
-scripts/build_ipa.sh simulator    # build/sim/Caterpillar.app
+scripts/build_ipa.sh              # dist/Paralleli.ipa and dist/Paralleli.zip
+scripts/build_ipa.sh simulator    # build/sim/Paralleli.app
 ```
 
 The first run downloads and cross-compiles libffi, glib and libslirp, and fetches the EDK2 firmware
-that QEMU distributes (pinned by checksum). `BUNDLE_ID=com.example.caterpillar scripts/build_ipa.sh`
-builds under another bundle identifier (the default is `com.sytsu.caterpillar`). Paralleli installs
-next to WindowsiOS, not over it; move `windows11.img` across in Files if you are switching.
+that QEMU distributes (pinned by checksum). `BUNDLE_ID=com.example.paralleli scripts/build_ipa.sh`
+builds under another bundle identifier (the default is `com.arandomdumdev.paralleli`). Paralleli is
+installed as its own app; existing machine images can be moved into `Files › Paralleli › Machines`.
 
 The Simulator build runs the whole machine, JIT included, because a Simulator app is a Mac process.
 That makes it a real test bed: put a `windows11.img` (or a symbolic link to one) in the app's
@@ -177,10 +179,9 @@ build/winvm --code code.fd --vars vars.fd --disk windows11.img --cpus 4 --ram 40
 Paralleli is free software under the GNU General Public License, version 2 or later; see
 [LICENSE](LICENSE). It stands on:
 
-- [Caterpillar](https://github.com/sytsu/Caterpillar) by sytsu, the original project Paralleli is
-  based on.
-- [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi, the upstream project
-  Caterpillar is based on.
+- The earlier Paralleli project history preserved at
+  [sytsu/Caterpillar](https://github.com/sytsu/Caterpillar).
+- [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi, an upstream project.
 - [Henge](https://github.com/Leviidev/Henge) and [Husk](https://github.com/Leviidev/Husk) by Leviidev,
   where the JIT engine, the JIT setup for iOS and the file-sharing server come from.
 - [TianoCore EDK2](https://github.com/tianocore/edk2), [libslirp](https://gitlab.freedesktop.org/slirp/libslirp),

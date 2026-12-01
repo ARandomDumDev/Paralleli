@@ -22,7 +22,7 @@ final class SmokeTests: XCTestCase {
 
     private func shot(_ name: String) {
         let image = XCUIScreen.main.screenshot()
-        if let dir = ProcessInfo.processInfo.environment["CATERPILLAR_SHOTS"] {
+        if let dir = ProcessInfo.processInfo.environment["PARALLELI_SHOTS"] {
             try? image.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
         }
         let attachment = XCTAttachment(screenshot: image)
@@ -44,6 +44,8 @@ final class SmokeTests: XCTestCase {
 
     func testHome() {
         launch(["-general.autoStart", "NO", "-display.orientation", "portrait"])
+        XCTAssertTrue(app.staticTexts["PARALLELI"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Windows 11"].exists)
         XCTAssertTrue(app.buttons["Start Windows"].waitForExistence(timeout: 60))
         shot("home-portrait")
         app.buttons["Settings"].tap()
@@ -68,7 +70,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Show other half of the screen"].tap()
         sleep(1)
         shot("landscape-keyboard-top")
-        app.typeText("echo Caterpillar 123 !@#\n")
+        app.typeText("echo Paralleli 123 !@#\n")
         sleep(2)
         shot("landscape-typed")
 
@@ -85,7 +87,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Menu"].tap()
         app.buttons["Force Stop…"].tap()
         app.buttons["Force Stop"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Close Caterpillar"].waitForExistence(timeout: 20), "stopped screen did not appear")
+        XCTAssertTrue(app.buttons["Close Paralleli"].waitForExistence(timeout: 20), "stopped screen did not appear")
         shot("landscape-stopped")
     }
 
@@ -127,10 +129,10 @@ final class SmokeTests: XCTestCase {
     ///   tap X Y | hold X Y SECONDS | drag X1 Y1 X2 Y2 | twotap | type TEXT | button LABEL
     ///   sysbutton LABEL | wait SECONDS | shot NAME
     func testDrive() throws {
-        guard let script = ProcessInfo.processInfo.environment["CATERPILLAR_ACTIONS"], !script.isEmpty else {
-            throw XCTSkip("no CATERPILLAR_ACTIONS given")
+        guard let script = ProcessInfo.processInfo.environment["PARALLELI_ACTIONS"], !script.isEmpty else {
+            throw XCTSkip("no PARALLELI_ACTIONS given")
         }
-        let running = XCUIApplication(bundleIdentifier: "com.sytsu.caterpillar")
+        let running = XCUIApplication(bundleIdentifier: "com.arandomdumdev.paralleli")
         running.activate()
         func at(_ x: String, _ y: String) -> XCUICoordinate {
             running.coordinate(withNormalizedOffset: CGVector(dx: Double(x) ?? 0.5, dy: Double(y) ?? 0.5))

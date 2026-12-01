@@ -8,6 +8,7 @@ ios/DerivedData/
 
 # App bundles & object archives
 *.ipa
+*.zip
 *.tipa
 *.app
 *.xcarchive
