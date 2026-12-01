@@ -27,7 +27,7 @@ struct SettingsView: View {
             .fileImporter(isPresented: $showDriverMediaImporter, allowedContentTypes: [isoType]) { result in
                 if case .success(let url) = result { vm.importNetworkDriverMedia(from: url) }
             }
-            .alert("Could not import driver media", isPresented: Binding(
+            .alert("Network driver setup failed", isPresented: Binding(
                 get: { vm.importError != nil },
                 set: { if !$0 { vm.importError = nil } }
             )) {
@@ -100,26 +100,49 @@ struct SettingsView: View {
     private var network: some View {
         Section {
             LabeledContent("Driver disc", value: vm.hasDriverMedia ? "Ready" : "Not added")
+            if vm.downloadingDriverMedia {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let progress = vm.driverDownloadProgress {
+                        ProgressView(value: progress)
+                    } else {
+                        ProgressView()
+                    }
+                    HStack {
+                        Text("Downloading virtio-win ISO")
+                        Spacer()
+                        if vm.driverDownloadTotalBytes > 0 {
+                            Text("\(ByteCountFormatter.string(fromByteCount: vm.driverDownloadBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: vm.driverDownloadTotalBytes, countStyle: .file))")
+                                .foregroundStyle(.secondary)
+                        } else if vm.driverDownloadBytes > 0 {
+                            Text(ByteCountFormatter.string(fromByteCount: vm.driverDownloadBytes, countStyle: .file))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.footnote)
+                    Button("Cancel download", role: .cancel) {
+                        vm.cancelNetworkDriverDownload()
+                    }
+                }
+            }
+            Button(vm.downloadingDriverMedia ? "Downloading…" : "Download virtio-win ISO") {
+                vm.downloadNetworkDriverMedia()
+            }
+            .disabled(!canChangeDriverMedia || vm.downloadingDriverMedia || vm.importingDriverMedia)
             Button(vm.importingDriverMedia ? "Importing…" :
-                    vm.hasDriverMedia ? "Replace virtio-win ISO" : "Import virtio-win ISO") {
+                    vm.hasDriverMedia ? "Replace from Files" : "Import ISO from Files") {
                 showDriverMediaImporter = true
             }
-            .disabled(!canChangeDriverMedia || vm.importingDriverMedia)
+            .disabled(!canChangeDriverMedia || vm.importingDriverMedia || vm.downloadingDriverMedia)
             if vm.hasDriverMedia {
                 Button("Remove driver disc", role: .destructive) {
                     vm.removeNetworkDriverMedia()
                 }
-                .disabled(!canChangeDriverMedia || vm.importingDriverMedia)
-            }
-            if let downloadURL = URL(string: "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/latest-virtio/virtio-win.iso") {
-                Link(destination: downloadURL) {
-                    Label("Download virtio-win ISO", systemImage: "arrow.down.circle")
-                }
+                .disabled(!canChangeDriverMedia || vm.importingDriverMedia || vm.downloadingDriverMedia)
             }
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download the virtio-win ISO, then import it here. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
+            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download the virtio-win ISO here or import one from Files. It appears in Windows as a USB CD; install NetKVM from Device Manager, then restart Windows. Changes apply on the next start.")
         }
     }
 

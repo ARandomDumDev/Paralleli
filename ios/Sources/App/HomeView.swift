@@ -26,7 +26,7 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .overlay(alignment: .bottomTrailing) {
-            if !vm.hasDriverMedia && !vm.importingDriverMedia && vm.phase != .running {
+            if !vm.hasDriverMedia && !vm.importingDriverMedia && !vm.downloadingDriverMedia && vm.phase != .running {
                 Button { showSettings = true } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "wifi")
