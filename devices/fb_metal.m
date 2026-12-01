@@ -223,7 +223,7 @@ int hv_fb_metal_content_rect(uint32_t *x, uint32_t *y, uint32_t *w, uint32_t *h)
         else dispatch_async(dispatch_get_main_queue(), cfg);
 
         if (!timer) {
-            dispatch_queue_t q = dispatch_queue_create("caterpillar.fbmetal", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+            dispatch_queue_t q = dispatch_queue_create("paralleli.fbmetal", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
             timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
             dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 60, 2 * NSEC_PER_MSEC);
             __weak HvFbMetalPresenter *weakSelf = self;

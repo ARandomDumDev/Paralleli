@@ -2,7 +2,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The screen before Windows starts: what is in place, what is missing, and Start.
+/// The screen before Windows starts: a compact control desk for the virtual machine.
 struct HomeView: View {
     @ObservedObject var vm: VMController
     @ObservedObject var settings: AppSettings
@@ -11,20 +11,34 @@ struct HomeView: View {
     @State private var showImporter = false
     @State private var showGuide = false
 
+    private var machineState: String {
+        if !vm.hasDisk { return "ADD A BOOT DISK" }
+        if !vm.hasFirmware { return "FIRMWARE MISSING" }
+        if !vm.jitLive && !vm.isSimulator { return "JIT REQUIRED" }
+        return "READY TO START"
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                checklist
-                startArea
-                footnote
+        ZStack {
+            Palette.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    rule.padding(.top, 22)
+                    introduction.padding(.top, 26)
+                    bootDisk.padding(.top, 25)
+                    systemCheck.padding(.top, 28)
+                    startArea.padding(.top, 26)
+                    footnote.padding(.top, 22)
+                }
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 30)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 520)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 24)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
         .sheet(isPresented: $showSettings) { SettingsView(vm: vm, settings: settings) }
         .sheet(isPresented: $showGuide) { GuideView() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item]) { result in
@@ -38,137 +52,226 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Caterpillar")
-                    .font(.system(size: 32, weight: .semibold))
-                Text("Windows 11 on ARM, on this device")
-                    .font(.subheadline)
+        HStack(spacing: 12) {
+            ParallelMark(size: 38)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("PARALLELI")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .tracking(2.2)
+                    .foregroundStyle(.white)
+                Text("MOBILE VIRTUALIZATION")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .tracking(1.1)
                     .foregroundStyle(Palette.secondaryText)
             }
             Spacer()
             Button { showSettings = true } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 42, height: 42)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Palette.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .glass(in: Circle(), interactive: true)
             .accessibilityLabel("Settings")
         }
     }
 
-    private var checklist: some View {
-        VStack(spacing: 0) {
-            row(title: "Disk image",
-                detail: vm.importing ? "Importing…" : vm.hasDisk ? vm.diskDescription : "Not added yet",
-                state: vm.hasDisk ? .good : .needed) {
-                Button(vm.hasDisk ? "Replace" : "Import") { showImporter = true }
+    private var introduction: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Rectangle().fill(Palette.accent).frame(width: 16, height: 2)
+                Text("MACHINE / 01")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .tracking(1.5)
+                    .foregroundStyle(Palette.accent)
+            }
+            HStack(alignment: .bottom, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Windows 11")
+                        .font(.system(size: 38, weight: .regular, design: .serif))
+                        .foregroundStyle(Color.white)
+                        .minimumScaleFactor(0.75)
+                        .lineLimit(1)
+                    Text("ARM64  ·  PERSONAL MACHINE")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(Palette.secondaryText)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(vm.canStart && (vm.jitLive || vm.isSimulator) ? Palette.ready : Palette.accent)
+                        .frame(width: 7, height: 7)
+                    Text(machineState)
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .tracking(0.5)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .overlay(Capsule().stroke(Palette.hairline, lineWidth: 1))
+                .padding(.bottom, 2)
+            }
+        }
+    }
+
+    private var bootDisk: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text("BOOT DISK")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(1.4)
+                    .foregroundStyle(Palette.secondaryText)
+                Spacer()
+                Text("IMG  /  HVSPARSE")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .tracking(0.5)
+                    .foregroundStyle(Palette.secondaryText.opacity(0.8))
+            }
+            rule
+            HStack(spacing: 13) {
+                Image(systemName: vm.hasDisk ? "externaldrive.fill" : "externaldrive")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(vm.hasDisk ? Palette.ready : Palette.accent)
+                    .frame(width: 42, height: 42)
+                    .background(Palette.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(vm.hasDisk ? vm.diskFileName : "No disk image selected")
+                        .font(.system(size: 15, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(vm.hasDisk ? vm.diskDescription : "Windows 11 ARM64 · .img or .hvsparse")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Palette.secondaryText)
+                }
+                Spacer(minLength: 4)
+                Button(vm.hasDisk ? "REPLACE" : "ADD FILE") { showImporter = true }
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(0.4)
+                    .foregroundStyle(Palette.accent)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Palette.accent.opacity(0.55), lineWidth: 1))
                     .disabled(vm.importing)
             }
-            divider
-            row(title: "Firmware",
-                detail: vm.hasFirmware ? (vm.bundledFirmware ? "Built in" : "Your code.fd") : "Missing",
-                state: vm.hasFirmware ? .good : .needed) { EmptyView() }
-            divider
-            row(title: "JIT",
-                detail: vm.jitLive ? "On" : vm.isSimulator ? "Simulator" : "Off — asked for when you start",
-                state: vm.jitLive ? .good : .pending) {
-                if !vm.jitLive, !vm.isSimulator {
-                    Button("Enable") { vm.requestJIT() }
-                }
-            }
-            divider
-            row(title: "Display",
-                detail: vm.plan.map { "\($0.label) · \(settings.resolution.title)" } ?? "—",
-                state: .info) {
-                Button("Change") { showSettings = true }
+            if vm.importing {
+                ProgressView(value: vm.importProgress)
+                    .tint(Palette.accent)
             }
         }
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.hairline, lineWidth: 1))
+        .padding(16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(Palette.hairline, lineWidth: 1))
     }
 
-    private var divider: some View {
-        Rectangle().fill(Palette.hairline).frame(height: 1).padding(.leading, 44)
+    private var systemCheck: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("SYSTEM CHECK")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(Palette.secondaryText)
+                .padding(.bottom, 8)
+            checkRow("Firmware", detail: vm.hasFirmware ? (vm.bundledFirmware ? "Included with Paralleli" : "Custom firmware") : "Required",
+                    state: vm.hasFirmware ? .ready : .needed, symbol: "cpu")
+            rule
+            checkRow("JIT runtime", detail: vm.jitLive ? "Enabled" : vm.isSimulator ? "Simulator runtime" : "Requested when you start",
+                    state: vm.jitLive || vm.isSimulator ? .ready : .waiting, symbol: "bolt")
+            rule
+            checkRow("Display", detail: vm.plan.map { "\($0.label) · \(settings.resolution.title)" } ?? "Set for this screen",
+                    state: .info, symbol: "display")
+        }
     }
 
-    private enum RowState { case good, needed, pending, info }
+    private enum CheckState { case ready, needed, waiting, info }
 
-    private func row<Trailing: View>(title: String, detail: String, state: RowState,
-                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func checkRow(_ title: String, detail: String, state: CheckState, symbol: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: state == .good ? "checkmark.circle.fill" : state == .needed ? "circle.dashed"
-                              : state == .info ? "display" : "circle")
-                .font(.system(size: state == .info ? 14 : 17))
-                .foregroundStyle(state == .good ? Palette.accent : Color.white.opacity(state == .pending ? 0.3 : 0.7))
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(state == .ready ? Palette.ready : state == .needed ? Palette.accent : Palette.secondaryText)
                 .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.medium))
-                Text(detail).font(.footnote).foregroundStyle(Palette.secondaryText)
-            }
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white)
             Spacer(minLength: 8)
-            trailing()
-                .font(.subheadline.weight(.medium))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
+            Text(detail)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(Palette.secondaryText)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
     }
 
-    @ViewBuilder
     private var startArea: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch vm.phase {
             case .waitingForJIT:
                 HStack(spacing: 12) {
-                    ProgressView()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Waiting for JIT").font(.body.weight(.medium))
-                        Text("StikDebug should open, attach, and bring you back here.")
+                    ProgressView().tint(Palette.accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Waiting for JIT").font(.system(size: 14, weight: .medium))
+                        Text("StikDebug should open, attach, and return here.")
                             .font(.footnote).foregroundStyle(Palette.secondaryText)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button("Cancel") { vm.cancelWaiting() }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                        .buttonStyle(.bordered).tint(Palette.accent)
                 }
                 .padding(14)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 10))
             case .starting:
                 HStack(spacing: 12) {
-                    ProgressView()
-                    Text("Starting").font(.body.weight(.medium))
+                    ProgressView().tint(Palette.accent)
+                    Text("Starting the machine").font(.system(size: 14, weight: .medium))
                     Spacer()
                 }
                 .padding(14)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 10))
             case .unpacking:
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Unpacking the disk image").font(.body.weight(.medium))
-                    ProgressView(value: vm.unpackProgress)
-                    Text("\(Int(vm.unpackProgress * 100))% — this happens once.")
+                    HStack {
+                        Text("Unpacking disk").font(.system(size: 14, weight: .medium))
+                        Spacer()
+                        Text("\(Int(vm.unpackProgress * 100))%")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Palette.accent)
+                    }
+                    ProgressView(value: vm.unpackProgress).tint(Palette.accent)
+                    Text("This happens once.")
                         .font(.footnote).foregroundStyle(Palette.secondaryText)
                 }
                 .padding(14)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 10))
             default:
                 Button { vm.start() } label: {
-                    Text("Start Windows")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                    HStack {
+                        Text("Start Windows")
+                            .font(.system(size: 16, weight: .semibold))
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.background)
+                    .padding(.horizontal, 17)
+                    .frame(height: 54)
+                    .background(Palette.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .foregroundStyle(.black)
+                .buttonStyle(.plain)
                 .disabled(!vm.canStart)
+                .opacity(vm.canStart ? 1 : 0.45)
             }
 
             if let notice = vm.notice {
-                Text(notice).font(.footnote).foregroundStyle(.orange)
+                Text(notice).font(.footnote).foregroundStyle(Palette.accent)
             } else if !vm.status.isEmpty, vm.phase == .idle {
                 Text(vm.status).font(.footnote).foregroundStyle(Palette.secondaryText)
             }
@@ -176,15 +279,50 @@ struct HomeView: View {
     }
 
     private var footnote: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if !vm.hasDisk {
-                Text("Caterpillar does not come with Windows. Bring a Windows 11 ARM64 disk image you made yourself: import it here, or copy it to Files › Caterpillar › Machines › Win11 as windows11.img.")
+                Text("Paralleli does not include Windows. Add a Windows 11 ARM64 disk image you created, or copy it to Files › Paralleli › Machines › Win11.")
                     .font(.footnote)
                     .foregroundStyle(Palette.secondaryText)
             }
-            Button("How to make a disk image") { showGuide = true }
-                .font(.footnote.weight(.medium))
+            Button { showGuide = true } label: {
+                HStack(spacing: 6) {
+                    Text("DISK IMAGE GUIDE")
+                    Image(systemName: "arrow.up.right")
+                }
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(Palette.accent)
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    private var rule: some View {
+        Rectangle().fill(Palette.hairline).frame(height: 1)
+    }
+}
+
+private struct ParallelMark: View {
+    var size: CGFloat
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                .fill(Palette.card)
+            HStack(alignment: .center, spacing: size * 0.11) {
+                Capsule().fill(Palette.ready).frame(width: size * 0.13, height: size * 0.48)
+                Capsule().fill(Palette.ready).frame(width: size * 0.13, height: size * 0.64)
+                RoundedRectangle(cornerRadius: size * 0.07, style: .continuous)
+                    .fill(Palette.accent)
+                    .frame(width: size * 0.17, height: size * 0.17)
+            }
+            .offset(x: size * 0.015)
+        }
+        .frame(width: size, height: size)
+        .overlay(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+            .stroke(Palette.hairline, lineWidth: 1))
+        .accessibilityHidden(true)
     }
 }
 
@@ -196,13 +334,13 @@ struct GuideView: View {
         ("Get Windows 11 for ARM64",
          "Download the ARM64 installer from Microsoft on a Mac or PC. Use your own licence."),
         ("Build the disk image on a computer",
-         "The repository's scripts/provision_windows_arm64.py installs Windows into a raw disk image, windows11.img. Paralleli uses built-in Windows drivers for network, storage, audio, display, keyboard, and pointer input. scripts/optimize_windows_lite.py is optional and trims background services so Windows idles with less memory."),
+         "The repository's scripts/provision_windows_arm64.py installs Windows into windows11.img. Paralleli uses built-in Windows drivers for network, storage, audio, display, keyboard, and pointer input. scripts/optimize_windows_lite.py is optional."),
         ("Pack it (optional)",
-         "build/hvsparse pack windows11.img windows11.hvsparse skips the empty space, so the transfer is much smaller. Caterpillar unpacks it on first start."),
+         "build/hvsparse pack windows11.img windows11.hvsparse skips empty space, making the transfer smaller. Paralleli unpacks it on first start."),
         ("Copy it to this device",
-         "AirDrop it, or connect a cable and drop it into Files › Caterpillar. Then tap Import, or put it in Machines › Win11 yourself."),
+         "AirDrop it, or connect a cable and drop it into Files › Paralleli. Then tap Add File, or put it in Machines › Win11 yourself."),
         ("Enable JIT and start",
-         "Caterpillar needs JIT. Install StikDebug, pair it once, and Caterpillar will ask it for JIT whenever you tap Start."),
+         "Paralleli needs JIT. Install StikDebug, pair it once, and Paralleli will ask it for JIT when you tap Start."),
     ]
 
     var body: some View {

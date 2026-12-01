@@ -730,11 +730,11 @@ static void build_smbios(HvFwCfg *fw, int ncpus, uint64_t ram_size) {
         b_u8(&t, 6); /* Wake-up Type: Power Switch */
         b_u8(&t, 0); /* SKU */
         b_u8(&t, 5); /* Family */
-        b_put(&t, "Apple / WindowsiOS\0", 19);
+        b_put(&t, "Apple / Paralleli\0", 18);
         b_put(&t, "iPhone Duo ARM64 PC\0", 20);
         b_put(&t, "1.0\0", 4);
         b_put(&t, "DUO-WIN11-ARM64\0", 16);
-        b_put(&t, "WindowsiOS\0", 11);
+        b_put(&t, "Paralleli\0", 10);
         b_u8(&t, 0);
     }
 
@@ -792,7 +792,7 @@ static void build_smbios(HvFwCfg *fw, int ncpus, uint64_t ram_size) {
         b_u16(&t, 0x0101U);
         b_put(&t, "SOC0\0", 5);
         b_put(&t, "Apple / ARM\0", 12);
-        b_put(&t, "Apple A20 Pro (WindowsiOS JIT)\0", 31);
+        b_put(&t, "Apple A20 Pro (Paralleli JIT)\0", 30);
         b_u8(&t, 0);
     }
 

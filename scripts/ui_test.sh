@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Run the UI smoke tests in the iOS Simulator and collect screenshots in build/ui-shots.
-#   scripts/ui_test.sh [simulator-udid] [-only-testing:CaterpillarUITests/SmokeTests/testHome ...]
+#   scripts/ui_test.sh [simulator-udid] [-only-testing:ParalleliUITests/SmokeTests/testHome ...]
 # The app needs a disk image in its Documents/Machines/Win11 folder; an empty file of 64 MB or
 # more is enough to reach the UEFI shell:
-#   mkfile -n 80m "$(xcrun simctl get_app_container booted com.sytsu.caterpillar data)/Documents/Machines/Win11/windows11.img"
+#   mkfile -n 80m "$(xcrun simctl get_app_container booted com.arandomdumdev.paralleli data)/Documents/Machines/Win11/windows11.img"
 set -euo pipefail
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -27,8 +27,8 @@ rm -rf "$SHOTS" build/ui-test.xcresult
 mkdir -p "$SHOTS"
 LOG=build/ui-test.log
 set +e
-TEST_RUNNER_CATERPILLAR_SHOTS="$SHOTS" xcodebuild test \
-    -project ios/Caterpillar.xcodeproj -scheme Caterpillar -sdk iphonesimulator \
+TEST_RUNNER_PARALLELI_SHOTS="$SHOTS" xcodebuild test \
+    -project ios/Paralleli.xcodeproj -scheme Paralleli -sdk iphonesimulator \
     -destination "$DEST" -derivedDataPath build/DerivedData-sim \
     -resultBundlePath build/ui-test.xcresult "$@" > "$LOG" 2>&1
 RC=$?

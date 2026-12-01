@@ -65,7 +65,7 @@ static const uint8_t kbd_report_desc[] = {
 
 static const uint8_t kbd_device_desc[18] = {
     18, 1, 0x00, 0x02, 0, 0, 0, 64,
-    0x27, 0x06, 0x02, 0x00, /* WindowsiOS / QEMU USB Keyboard (0627:0002) */
+    0x27, 0x06, 0x02, 0x00, /* Paralleli / QEMU USB Keyboard (0627:0002) */
     0x00, 0x01, 1, 2, 3, 1,
 };
 
@@ -156,10 +156,10 @@ _Static_assert(sizeof rndis_config_desc == 84, "RNDIS configuration descriptor l
 
 static const char *const strings[] = {
     NULL,
-    "WindowsiOS",
-    "WindowsiOS USB Keyboard",
+    "Paralleli",
+    "Paralleli USB Keyboard",
     "KBD01",
-    "WindowsiOS USB Tablet",
+    "Paralleli USB Tablet",
     "TAB01",
 };
 

@@ -1,19 +1,20 @@
 # Third-Party Notices & Upstream Attributions
 
-> **Caterpillar** is a fork of [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi
-> (`GPL-2.0-or-later`). The notices below are WindowsiOS's own and apply to Caterpillar unchanged,
-> with one difference: the Caterpillar app bundle ships the EDK2 `ArmVirtQemu` firmware (see
-> section 6a). Where this file says `WindowsiOS`, read it as covering Caterpillar too.
+> **Paralleli** continues the open-source iOS virtualization project archived at
+> [sytsu/Caterpillar](https://github.com/sytsu/Caterpillar), which builds on
+> [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi (`GPL-2.0-or-later`).
+> These notices preserve upstream attributions. The Paralleli app bundle also ships the EDK2
+> `ArmVirtQemu` firmware (see section 6a).
 
-`WindowsiOS` is licensed as a whole under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`; see [`LICENSE`](LICENSE)), preserving all upstream copyright notices and copyleft obligations from [`Leviidev/Henge`](https://github.com/Leviidev/Henge) and [`Leviidev/Husk`](https://github.com/Leviidev/Husk).
+`Paralleli` is licensed as a whole under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`; see [`LICENSE`](LICENSE)), preserving all upstream copyright notices and copyleft obligations from [`Leviidev/Henge`](https://github.com/Leviidev/Henge) and [`Leviidev/Husk`](https://github.com/Leviidev/Husk).
 
-This project stands on the shoulders of extraordinary open-source systems engineering across the iOS binary-translation, virtualization, and firmware ecosystems. Every upstream project, library, firmware package, and driver that helped make `WindowsiOS` possible is credited below along with its governing license terms.
+This project stands on the shoulders of extraordinary open-source systems engineering across the iOS binary-translation, virtualization, and firmware ecosystems. Every upstream project, library, firmware package, and driver used by Paralleli is credited below along with its governing license terms.
 
 ---
 
 ## Summary of Upstream & Ecosystem Components
 
-| Component | Upstream Project / Authors | License | How Used in `WindowsiOS` |
+| Component | Upstream Project / Authors | License | How Used in `Paralleli` |
 | :--- | :--- | :--- | :--- |
 | **Henge** (`HengeVM`) | [`Leviidev/Henge`](https://github.com/Leviidev/Henge) & [`Leviidev/Henge#7`](https://github.com/Leviidev/Henge/pull/7) (Levii & contributors) | `GPL-2.0-or-later` | Foundational ARM64-to-ARM64 dynamic binary translator, stage-1 software MMU foundation, block/IJC/return caches (`core/`, `host/enter.S`, `host/jit_region.c`), `/.henge` WebDAV share server (`host/share.c`), and iOS 26/27 TXM dual-mapped JIT substrate (`ios/Sources/Native/winios_jit.c`, `winios_brk.S`, `henge-jit.js`) |
 | **Husk** | [`Leviidev/Husk`](https://github.com/Leviidev/Husk) (Levii & contributors) | `GPL-2.0-or-later` | ARM64 JIT architecture & translation insights, iOS `libslirp` cross-build patches, and on-device JIT helper integration (`scripts/build_ios_deps.sh`) |
@@ -30,7 +31,7 @@ This project stands on the shoulders of extraordinary open-source systems engine
 - **Repository:** <https://github.com/Leviidev/Henge> and <https://github.com/Leviidev/Henge/pull/7>
 - **License:** GNU General Public License v2.0 or later (`GPL-2.0-or-later`)
 
-`WindowsiOS` directly adapts and extends Henge's `HengeVM` ARM64-to-ARM64 dynamic binary translator (`core/`), assembly entry trampoline and dual-mapped JIT allocator (`host/enter.S`, `host/jit_region.c`), `libslirp` + `/.henge/` WebDAV guest-host transport (`host/net_slirp.c`, `host/share.c`), and iOS 26/27 TXM debugger-assisted JIT bridge (`ios/Sources/Native/winios_jit.c`, `ios/Sources/Native/winios_brk.S`, `ios/Sources/Resources/henge-jit.js`).
+Paralleli adapts and extends Henge's `HengeVM` ARM64-to-ARM64 dynamic binary translator (`core/`), assembly entry trampoline and dual-mapped JIT allocator (`host/enter.S`, `host/jit_region.c`), `libslirp` + `/.henge/` WebDAV guest-host transport (`host/net_slirp.c`, `host/share.c`), and iOS 26/27 TXM debugger-assisted JIT bridge (`ios/Sources/Native/winios_jit.c`, `ios/Sources/Native/winios_brk.S`, `ios/Sources/Resources/henge-jit.js`).
 
 Significant modifications were made across `core/`, `devices/`, `host/`, `ios/`, `scripts/`, and `tools/` in November 2026 to boot and run Microsoft Windows 11 24H2 ARM64 (`ntoskrnl.exe` + Prism `xtajit64.dll`), including 4 KB stage-1 MMU support with `TCR_EL1.A1 = 1` ASID-keyed `HvTlbStash`, `LDXP`/`STXP` and `LDXR XZR` LSE lowering, unaligned `FEAT_LRCPC2` emulation, UEFI/ACPI 6.3/GICv3 ITS/NVMe/xHCI/Intel ICH6 HD Audio virtual hardware, `hvsparse` block storage, native iOS `SFSafariViewController` OAuth loopback relay, and the foldable iPhone Duo UI. All modified and newly added files in the combined work remain licensed under **GPL-2.0-or-later** (see [`LICENSE`](LICENSE)).
 
@@ -62,7 +63,7 @@ GNU General Public License for more details.
 - **Repository:** <https://github.com/mxhm11cr/LinuxRunner>
 - **Lineage:** Derived from [`ish-app/ish`](https://github.com/ish-app/ish) (Theodore Dubois & contributors) and [`rcarmo/ios-linuxkit`](https://github.com/rcarmo/ios-linuxkit) (Rui Carmo & contributors)
 
-Credited with gratitude for demonstrating early guest OS bring-up workflows, iOS Jetsam footprint discipline, and desktop session ergonomics on iOS hardware. `WindowsiOS` does not link source files from `LinuxRunner`.
+Credited with gratitude for demonstrating early guest OS bring-up workflows, iOS Jetsam footprint discipline, and desktop session ergonomics on iOS hardware. Paralleli does not link source files from `LinuxRunner`.
 
 ---
 
@@ -72,7 +73,7 @@ Credited with gratitude for demonstrating early guest OS bring-up workflows, iOS
 - **Authors:** StephenDev0 (BluDood), Jackson Coxson (`idevice`), and contributors
 - **Licenses:** Mozilla Public License 2.0 (`MPL-2.0`), `BSD-3-Clause` (debugger script conventions), and `MIT` (`idevice`)
 
-On iOS 26 and iOS 27 devices equipped with Apple's Trusted Execution Monitor (**TXM**), hardware enforcement blocks ordinary `MAP_JIT` execution without debugger page-blessing. `WindowsiOS` uses the `BRK #0x69` / `BRK #0xF00D` protocol (`ios/Sources/Native/winios_brk.S`, `ios/Sources/Resources/henge-jit.js`, and `scripts/_lldb_txm_jit.py`) pioneered by `StikDebug` / `StikJIT` and adapted by `Leviidev/Henge` to allocate and bless dual-mapped RX/RW JIT regions (`_M<size>,rx` + `vm_remap`) and pre-allocate ledger-exempt guest RAM while `CS_DEBUGGED` is active prior to debugger detach.
+On iOS 26 and iOS 27 devices equipped with Apple's Trusted Execution Monitor (**TXM**), hardware enforcement blocks ordinary `MAP_JIT` execution without debugger page-blessing. Paralleli uses the `BRK #0x69` / `BRK #0xF00D` protocol (`ios/Sources/Native/winios_brk.S`, `ios/Sources/Resources/henge-jit.js`, and `scripts/_lldb_txm_jit.py`) pioneered by `StikDebug` / `StikJIT` and adapted by `Leviidev/Henge` to allocate and bless dual-mapped RX/RW JIT regions (`_M<size>,rx` + `vm_remap`) and pre-allocate ledger-exempt guest RAM while `CS_DEBUGGED` is active prior to debugger detach.
 
 - `StikJIT` framework components (when optionally staged via `scripts/build_ios_deps.sh`) are governed by the **Mozilla Public License Version 2.0** (`MPL-2.0`, compatible with `GPL-2.0-or-later` Larger Works under MPL-2.0 Section 3.3). Full MPL-2.0 text: <https://www.mozilla.org/MPL/2.0/>.
 - `idevice` (Copyright (c) Jackson Coxson) is licensed under the **MIT License**.
@@ -84,7 +85,7 @@ On iOS 26 and iOS 27 devices equipped with Apple's Trusted Execution Monitor (**
 - **Repository:** <https://gitlab.freedesktop.org/slirp/libslirp> (mirror: <https://github.com/utmapp/libslirp>)
 - **License:** `BSD-3-Clause`
 
-`WindowsiOS` uses `libslirp` (`v4.9.1`) in `host/net_slirp.c` to provide rootless, entitlement-free user-mode TCP/IP, UDP, ICMP, DHCP (`10.0.2.15`), DNS (`10.0.2.3`), WebDAV Unix-socket forwarding (`10.0.2.4:80`), and dynamic IPv4/IPv6 OAuth loopback port forwarding. `libslirp` is fetched from upstream release tarballs during `scripts/build_ios_deps.sh` (or via Homebrew on macOS) and is never committed as binary artifacts to git.
+Paralleli uses `libslirp` (`v4.9.1`) in `host/net_slirp.c` to provide rootless, entitlement-free user-mode TCP/IP, UDP, ICMP, DHCP (`10.0.2.15`), DNS (`10.0.2.3`), WebDAV Unix-socket forwarding (`10.0.2.4:80`), and dynamic IPv4/IPv6 OAuth loopback port forwarding. `libslirp` is fetched from upstream release tarballs during `scripts/build_ios_deps.sh` (or via Homebrew on macOS) and is never committed as binary artifacts to git.
 
 ```text
 Copyright (c) 1995,1996 Danny Gasparovski. All rights reserved.
@@ -131,7 +132,7 @@ When building `ios/deps/` locally:
 - **Repository:** <https://github.com/tianocore/edk2>
 - **License:** `BSD-2-Clause-Patent`
 
-`WindowsiOS` boots `AARCH64` UEFI firmware (`ArmVirtQemu` `QEMU_EFI.fd`, mapped into `pflash0` at `0x00000000` with persistent CFI01 NVRAM `pflash1` at `0x04000000`). Firmware binaries (`*.fd`) are **not** stored in this git repository; they are supplied locally in `work/code.fd` and `work/vars.fd` during provisioning.
+Paralleli boots `AARCH64` UEFI firmware (`ArmVirtQemu` `QEMU_EFI.fd`, mapped into `pflash0` at `0x00000000` with persistent CFI01 NVRAM `pflash1` at `0x04000000`). Firmware binaries (`*.fd`) are **not** stored in this git repository; they are supplied locally in `work/code.fd` and `work/vars.fd` during provisioning.
 
 ```text
 SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -186,15 +187,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 6a. EDK2 firmware shipped in the Caterpillar app
+## 6a. EDK2 firmware shipped in the Paralleli app
 
-The Caterpillar `.ipa` contains `code.fd`: the unmodified `edk2-aarch64-code.fd` build of EDK2
+The Paralleli `.ipa` contains `code.fd`: the unmodified `edk2-aarch64-code.fd` build of EDK2
 `ArmVirtQemu` (`edk2-stable202408`) that the QEMU project distributes in `pc-bios/`. It is downloaded
 at build time by [`scripts/fetch_firmware.sh`](scripts/fetch_firmware.sh), checked against a pinned
 SHA-256, and is not committed to this repository. The licence texts for the firmware and the
 components built into it (EDK2 `BSD-2-Clause-Patent`, OpenSSL, and others) are shipped next to it as
 `edk2-licenses.txt`, also taken from QEMU's `pc-bios/`, and can be read in the app under
-Settings › Licences. Caterpillar does not change the firmware file; the display size is adjusted in
+Settings › Licences. Paralleli does not change the firmware file; the display size is adjusted in
 guest memory while the firmware runs.
 
 ## 7. Non-Redistributed Proprietary Guest Software

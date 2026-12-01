@@ -261,7 +261,7 @@ struct SessionView: View {
                     }
                 } label: { Label("Type Clipboard", systemImage: "doc.on.clipboard") }
                 Button {
-                    show(vm.saveScreenshot() ? "Saved to Files › Caterpillar › Screenshots" : "Could not save")
+                    show(vm.saveScreenshot() ? "Saved to Files › Paralleli › Screenshots" : "Could not save")
                 } label: { Label("Save Screenshot", systemImage: "camera") }
                 Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
             }
@@ -297,11 +297,11 @@ struct SessionView: View {
             VStack(spacing: 14) {
                 Text("Windows has stopped").font(.headline)
                 // "halt" is the ordinary end: Windows shut down, or was stopped from the menu.
-                Text((reason.contains("halt") ? "" : reason + "\n") + "To start it again, close Caterpillar and open it.")
+                Text((reason.contains("halt") ? "" : reason + "\n") + "To start it again, close Paralleli and open it.")
                     .font(.footnote)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Palette.secondaryText)
-                Button("Close Caterpillar") {
+                Button("Close Paralleli") {
                     UIControl().sendAction(#selector(URLSessionTask.suspend), to: UIApplication.shared, for: nil)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { exit(0) }
                 }
