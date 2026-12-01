@@ -99,10 +99,11 @@ which a trimmed-down image may have turned off.
 ### Network driver
 
 Windows needs the NetKVM driver for Paralleli's virtual Ethernet adapter. In **Settings › Network**,
-import the `virtio-win.iso` from the virtio-win project. Windows sees it as a USB CD-ROM; in Device
-Manager, update the network controller's driver and browse the CD with subfolders included. Select
-the NetKVM driver for Windows 11 ARM64, then restart Windows. The device's connected network is
-shared automatically; Windows does not scan for or select the device's Wi-Fi network.
+tap **Download virtio-win ISO**. Paralleli downloads it with progress and makes it available to
+Windows as a USB CD-ROM. In Device Manager, update the network controller's driver and browse the
+CD with subfolders included. Select the NetKVM driver for Windows 11 ARM64, then restart Windows.
+The device's connected network is shared automatically; Windows does not scan for or select the
+device's Wi-Fi network.
 
 ### The display driver
 

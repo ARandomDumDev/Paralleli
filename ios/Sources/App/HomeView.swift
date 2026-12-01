@@ -25,6 +25,36 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .overlay(alignment: .bottomTrailing) {
+            if !vm.hasDriverMedia && !vm.importingDriverMedia && !vm.downloadingDriverMedia && vm.phase != .running {
+                Button { showSettings = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "wifi")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Add Wi-Fi support")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Install Windows network drivers")
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondaryText)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Palette.hairline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+                .padding(.bottom, 16)
+                .accessibilityHint("Opens network settings to download and import the Windows network driver disc")
+            }
+        }
         .sheet(isPresented: $showSettings) { SettingsView(vm: vm, settings: settings) }
         .sheet(isPresented: $showGuide) { GuideView() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item]) { result in
