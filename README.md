@@ -1,33 +1,20 @@
-# Caterpillar
+# Paralleli
 
 Windows 11 on ARM, running on an iPhone or iPad.
 
-Caterpillar is a fork of [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The
+Paralleli is a fork of [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The
 engine is the same: its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows
-boots on (UEFI, ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. What Caterpillar
-changes is everything around it: the picture fills the phone's screen, the app is built for touch, and
-you can install it from an `.ipa`.
+boots on (UEFI, ACPI, NVMe, xHCI, VirtIO network, HD Audio). No QEMU, no hypervisor. What Paralleli
+changes is everything around it: it’s faster, and it supports WiFi.
 
 > Caterpillar does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
 > by Microsoft.
 
-## What is different from WindowsiOS
-
-**The picture fits the screen.** Stock UEFI firmware only offers 640×480, 800×600 and 1024×768, and
-Windows keeps whatever the firmware hands over, which is why it used to sit in a small 4:3 box.
-Caterpillar works out the shape of your screen and makes the firmware boot at a matching size
-(1344×720 on an iPhone 16, for example), so Windows fills the display in landscape with no bars.
-See [How the resolution is set](#how-the-resolution-is-set).
-
-**An interface made for a phone.**
-
-- Landscape: Windows takes the whole screen, or the whole screen clear of the camera housing and
-  rounded corners. The controls sit in the margin beside the picture, so they never cover Windows.
-- Portrait: Windows on top, a trackpad and the keyboard underneath.
-- Two ways to use the screen, switched with one tap: **Touch** (the pointer goes where your finger
-  is) and **Trackpad** (the finger moves the pointer, like a laptop).
-- Controls use Liquid Glass on iOS 26 and later.
+## What is different from Caterpillar
+- Faster speed
+- WiFi support
+- working about screen more accurate
 
 **Touch gestures**
 
@@ -95,21 +82,21 @@ build/hvsparse pack work/windows11_lite.img work/windows11.hvsparse   # optional
 ```
 
 Then copy the image to the device (AirDrop, or Finder/Files with a cable) and either tap **Import**
-on Caterpillar's first screen, or put it at `Files › Caterpillar › Machines › Win11`.
+on Paralleli's first screen, or put it at `Files › Paralleli › Machines › Win11`.
 
 A Windows 11 ARM64 image installed elsewhere, for example in a virtual machine on a Mac, also boots
 as long as Windows is on a GPT disk and was not encrypted with BitLocker.
 
 ### Sharing files
 
-`Files › Caterpillar › Shared` on the device is a folder Windows can reach over its virtual network at
+`Files › Paralleli › Shared` on the device is a folder Windows can reach over its virtual network at
 `http://10.0.2.4/` (WebDAV). Open that address in a browser inside Windows to download files, or map it
 as a network drive: `net use Z: \\10.0.2.4\DavWWWRoot`. Mapping needs Windows' WebClient service,
 which a trimmed-down image may have turned off.
 
 ### The display driver
 
-Caterpillar's machine has a display adapter (virtio-gpu) whose monitor is exactly the size chosen in
+Paralleli's machine has a display adapter (virtio-gpu) whose monitor is exactly the size chosen in
 Settings. With its driver, **viogpudo** from the [virtio-win](https://github.com/virtio-win/virtio-win-pkg-scripts)
 drivers, Windows treats the phone as a real display of that size: it always starts at that
 resolution, with no manual step, and the pointer is drawn by the app instead of by Windows. An image
@@ -189,7 +176,7 @@ build/winvm --code code.fd --vars vars.fd --disk windows11.img --cpus 4 --ram 40
 
 ## Credits and licence
 
-Caterpillar is free software under the GNU General Public License, version 2 or later; see
+Paralleli is free software under the GNU General Public License, version 2 or later; see
 [LICENSE](LICENSE). It stands on:
 
 - [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi, which this is a fork of.
