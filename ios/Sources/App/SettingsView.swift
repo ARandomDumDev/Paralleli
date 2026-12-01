@@ -9,7 +9,9 @@ struct SettingsView: View {
     @State private var showDriverMediaImporter = false
 
     private var running: Bool { vm.phase == .running }
-    private var canChangeDriverMedia: Bool { vm.phase != .running && vm.phase != .starting }
+    private var canChangeDriverMedia: Bool {
+        vm.phase != .running && vm.phase != .starting && vm.phase != .unpacking
+    }
     private var isoType: UTType { UTType(filenameExtension: "iso") ?? .item }
 
     var body: some View {
@@ -100,6 +102,10 @@ struct SettingsView: View {
     private var network: some View {
         Section {
             LabeledContent("Driver disc", value: vm.hasDriverMedia ? "Ready" : "Not added")
+            if vm.hasDriverMedia {
+                Toggle("Attach driver disc on next start", isOn: $settings.mountDriverMediaNextStart)
+                    .disabled(!canChangeDriverMedia)
+            }
             if vm.downloadingDriverMedia {
                 VStack(alignment: .leading, spacing: 8) {
                     if let progress = vm.driverDownloadProgress {
@@ -142,7 +148,7 @@ struct SettingsView: View {
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download UTM's Windows guest tools ISO here or import a driver ISO from Files. It appears in Windows as a USB CD; install the NetKVM driver from Device Manager, then restart Windows. Changes apply on the next start.")
+            Text("Windows uses a virtual Ethernet adapter and the device’s current internet connection. Download UTM's Windows guest tools ISO here or import a driver ISO from Files. The driver CD is normally disconnected to keep UEFI startup reliable. Turn on “Attach driver disc on next start” for one boot to install NetKVM from Device Manager; the option resets automatically. If firmware hangs, start Windows again without the disc.")
         }
     }
 

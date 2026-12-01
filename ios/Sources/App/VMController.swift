@@ -129,6 +129,8 @@ final class VMController: ObservableObject {
             return
         }
         wantsStart = false
+        bridge.mountDriverMedia = settings.mountDriverMediaNextStart && hasDriverMedia
+        settings.mountDriverMediaNextStart = false
         bridge.prepareAndStart(with: nil)
         applyDisplayOptions()
         sync()

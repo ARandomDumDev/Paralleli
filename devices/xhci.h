@@ -11,7 +11,8 @@
    - Port 3: Optional read-only USB CD-ROM for guest drivers
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_PORTS 3
+#define HV_XHCI_MAX_PORTS 3
+#define HV_XHCI_BASE_PORTS 2
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
@@ -34,12 +35,13 @@ typedef struct HvXhciSlot {
 typedef struct HvXhci {
     HvPciDev pci;
     HvMachine *m;
+    int nports;
     /* operational */
     uint32_t usbcmd, usbsts, dnctrl, config;
     uint64_t dcbaap;
     HvXhciRing cmd;
     int cmd_running;
-    uint32_t portsc[HV_XHCI_PORTS];
+    uint32_t portsc[HV_XHCI_MAX_PORTS];
     /* interrupters and their event rings */
     struct HvXhciIntr {
         uint32_t iman, imod, erstsz;
