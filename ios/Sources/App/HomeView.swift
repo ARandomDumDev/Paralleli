@@ -352,7 +352,7 @@ struct GuideView: View {
         ("Get Windows 11 for ARM64",
          "Download the ARM64 installer from Microsoft on a Mac or PC. Use your own licence."),
         ("Build the disk image on a computer",
-         "The repository's scripts/provision_windows_arm64.py installs Windows into windows11.img. Paralleli provides virtual storage, USB RNDIS networking, audio, and a firmware framebuffer. Network connectivity depends on Windows binding a compatible RNDIS driver and is not guaranteed. scripts/optimize_windows_lite.py is optional."),
+         "The repository's scripts/provision_windows_arm64.py installs Windows into windows11.img. Paralleli provides virtual storage, a USB RNDIS Ethernet adapter (inbox Windows driver, DHCP 10.0.2.15), audio, and a firmware framebuffer. scripts/optimize_windows_lite.py is optional."),
         ("Pack it (optional)",
          "build/hvsparse pack windows11.img windows11.hvsparse skips empty space, making the transfer smaller. Paralleli unpacks it on first start."),
         ("Copy it to this device",

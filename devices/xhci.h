@@ -8,15 +8,15 @@
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
-   - Port 3: USB RNDIS network adapter
-   Windows can use its inbox RNDIS driver for the network adapter. */
+   - Port 3: USB RNDIS Ethernet adapter (inbox Windows driver, class E0/01/03)
+   Link comes up when the miniport sets a packet filter; frames are Ethernet, not Wi-Fi. */
 #define HV_XHCI_SLOTS 8
 #define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
 #define HV_XHCI_NET_QUEUE 64
-#define HV_XHCI_NET_FRAME_MAX 65550
+#define HV_XHCI_NET_FRAME_MAX 65550 /* reassembly buffer only; RNDIS MaxTransferSize must fit in one TRB */
 
 typedef struct HvXhciRing {
     uint64_t dequeue; /* guest PA of the next TRB */

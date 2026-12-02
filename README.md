@@ -7,8 +7,7 @@ Paralleli continues an open-source iOS virtualization project whose earlier rele
 [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The engine is the same:
 its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows boots on (UEFI,
 ACPI, NVMe, xHCI, USB RNDIS networking, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
-performance. Networking uses an experimental virtual Ethernet adapter and user-mode NAT; Windows
-internet access has not been verified.
+performance. Networking is a USB RNDIS Ethernet adapter with user-mode NAT.
 
 > Paralleli does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
@@ -16,7 +15,7 @@ internet access has not been verified.
 
 ## Highlights
 - Faster speed
-- Experimental virtual Ethernet and user-mode NAT (internet access unverified)
+- USB RNDIS Ethernet and user-mode NAT (DHCP 10.0.2.15, host 10.0.2.2)
 - More accurate About screen
 - Full-screen session: no side bar, just floating Liquid Glass buttons that fold away to a tab.
 - New app icon, also shown while Windows starts.
@@ -105,10 +104,12 @@ which a trimmed-down image may have turned off.
 ### Network driver
 
 Paralleli presents a USB RNDIS Ethernet adapter, using the Wireless Controller RNDIS class
-(E0/01/03) and Microsoft's compatible ID that Windows' inbox RNDIS driver binds to. DNS queries
-from the guest are answered through iOS's resolver, as in Henge. Traffic is routed through libslirp user-mode NAT. Windows sees virtual
-Ethernet, not a Wi-Fi adapter. End-to-end Windows driver binding and internet connectivity have
-not been verified; the Network section in Settings reports frame counters to help diagnose traffic.
+(E0/01/03) and Microsoft's compatible ID that Windows' inbox RNDIS driver binds to. The link is
+reported up when that driver sets a packet filter, and each RNDIS message is one USB transfer that
+completes even if Windows splits it across xHCI TRBs. DNS queries from the guest are answered
+through iOS's resolver, as in Henge. Traffic is routed through libslirp user-mode NAT: Windows gets
+10.0.2.15 by DHCP, the gateway is 10.0.2.2, and DNS is 10.0.2.3. Windows sees virtual Ethernet, not
+a Wi-Fi adapter. The Network section in Settings reports frame counters.
 
 ### Battery
 

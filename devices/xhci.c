@@ -133,7 +133,13 @@ static const uint8_t tab_config_desc[34] = {
 
 /* Composite RNDIS function. The control interface is the Wireless Controller / RF / RNDIS class (0xe0/1/3), which
    Windows 10 and 11 bind to their inbox "Remote NDIS based Internet Sharing Device" driver (as for Android
-   tethering); the Microsoft OS compat ID asks for the same driver through the older route. */
+   tethering); the Microsoft OS compat ID asks for the same driver through the older route.
+   MaxTransferSize must fit in one 64 KB xHCI TRB. Advertising 64 KB+ forces Windows to chain TRBs and,
+   if the short packet does not retire the rest of the TD, the receive URB never completes. */
+#define RNDIS_MAX_XFER (1514u + 44u + 22u) /* ethernet frame + RNDIS header + QEMU's pad */
+#define RNDIS_STATUS_MEDIA_CONNECT 0x4001000bu
+#define RNDIS_STATUS_MEDIA_DISCONNECT 0x4001000cu
+static const uint8_t rndis_mac[6] = {0x02, 0x57, 0x49, 0x4e, 0x00, 0x01};
 static const uint8_t rndis_device_desc[18] = {
     18, 1, 0x00, 0x02, 0xef, 0x02, 0x01, 64,
     0x25, 0x05, 0xa2, 0xa4,
@@ -536,13 +542,55 @@ static void set_ep_state(HvXhci *x, int slot, int dci, uint32_t state) {
 }
 
 static int rndis_queue_response(HvXhci *x, const uint8_t *response, uint32_t len) {
-    if (len > sizeof x->rndis_responses[0] || x->rndis_response_tail - x->rndis_response_head >= 8) return 0;
+    if (len > sizeof x->rndis_responses[0] ||
+        (uint8_t)(x->rndis_response_tail - x->rndis_response_head) >= 8) return 0;
     uint32_t slot = x->rndis_response_tail++ % 8;
     memcpy(x->rndis_responses[slot], response, len);
     x->rndis_response_len[slot] = (uint16_t)len;
     x->rndis_notify_pending = 1;
     hv_machine_wake(x->m);
     return 1;
+}
+
+static void rndis_indicate(HvXhci *x, uint32_t status) {
+    uint8_t msg[20] = {0};
+    put_le32(msg, 7); /* RNDIS_INDICATE_STATUS_MSG */
+    put_le32(msg + 4, sizeof msg);
+    put_le32(msg + 8, status);
+    rndis_queue_response(x, msg, sizeof msg);
+}
+
+static void rndis_drop_rx(HvXhci *x) {
+    pthread_mutex_lock(&x->mu);
+    while (x->net_rx_head != x->net_rx_tail) {
+        uint32_t index = x->net_rx_head++ % HV_XHCI_NET_QUEUE;
+        free(x->net_rx[index]);
+        x->net_rx[index] = NULL;
+        x->net_rx_len[index] = 0;
+    }
+    x->net_rx_head = x->net_rx_tail = 0;
+    pthread_mutex_unlock(&x->mu);
+}
+
+static void rndis_protocol_reset(HvXhci *x) {
+    x->rndis_command_len = x->rndis_command_expected = 0;
+    x->rndis_response_head = x->rndis_response_tail = 0;
+    x->rndis_notify_pending = 0;
+    x->rndis_packet_filter = 0;
+    x->rndis_out_len = 0;
+    rndis_drop_rx(x);
+}
+
+static int rndis_frame_allowed(const HvXhci *x, const uint8_t *frame, uint32_t len) {
+    uint32_t f = x->rndis_packet_filter;
+    if (!f || len < 6) return 0;
+    if (f & 0x20) return 1; /* promiscuous */
+    int broadcast = 1;
+    for (int i = 0; i < 6; i++) if (frame[i] != 0xff) broadcast = 0;
+    if (broadcast) return (f & 0x08) != 0;
+    if (frame[0] & 1) return (f & 0x06) != 0; /* multicast or all-multicast */
+    if (!(f & 0x01)) return 0;
+    return memcmp(frame, rndis_mac, 6) == 0;
 }
 
 static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
@@ -558,9 +606,8 @@ static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
         return (uint32_t)sizeof supported;
     }
     if (oid == 0x01010101 || oid == 0x01010102) {
-        static const uint8_t mac[6] = {0x02, 0x57, 0x49, 0x4e, 0x00, 0x01};
-        memcpy(data, mac, sizeof mac);
-        return sizeof mac;
+        memcpy(data, rndis_mac, sizeof rndis_mac);
+        return sizeof rndis_mac;
     }
     if (oid == 0x0001010d) {
         static const char vendor[] = "Paralleli USB Ethernet";
@@ -573,21 +620,21 @@ static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
     switch (oid) {
     case 0x00010102: value = 0; break; /* hardware ready */
     case 0x00010103:
-    case 0x00010104: value = 0; break; /* Ethernet */
+    case 0x00010104: value = 0; break; /* NdisMedium802_3 */
     case 0x00010106:
-    case 0x0001010a:
-    case 0x0001010b:
     case 0x00010105:
-    case 0x0001010f: value = 1500; break;
+    case 0x0001010f: value = 1500; break; /* MTU / lookahead, header not included */
+    case 0x0001010a:
+    case 0x0001010b: value = 1514; break; /* one ethernet frame */
     case 0x00010107: value = 1000000; break; /* 100 Mbps, in units of 100 bits/s */
-    case 0x0001010c: value = 0x00ffffff; break;
+    case 0x0001010c: value = 0x00005225; break; /* NetChip OUI, matches idVendor */
     case 0x0001010e: value = x->rndis_packet_filter; break;
     case 0x00010111: value = 1514; break;
-    case 0x00010113: value = 0x0d; break;
-    case 0x00010114: value = 0; break; /* media connected */
+    case 0x00010113: value = 0x1a; break; /* serialized | no loopback | full duplex */
+    case 0x00010114: value = 0; break; /* NdisMediaStateConnected */
     case 0x00010115: value = 1; break;
     case 0x00010116: value = 0x00010000; break; /* vendor driver version */
-    case 0x00010202: value = 0; break; /* unspecified physical medium */
+    case 0x00010202: value = 14; break; /* NdisPhysicalMedium802_3: Windows shows Ethernet */
     case 0x00020101:
     case 0x00020102:
     case 0x00020103:
@@ -617,7 +664,7 @@ static void rndis_command(HvXhci *x) {
         put_le32(response + 24, 1); /* Connectionless */
         put_le32(response + 28, 0); /* 802.3 */
         put_le32(response + 32, 1); /* MaxPacketsPerTransfer */
-        put_le32(response + 36, 65550); /* MaxTransferSize */
+        put_le32(response + 36, RNDIS_MAX_XFER);
         put_le32(response + 40, 0); /* PacketAlignmentFactor */
         put_le32(response + 44, 0); /* AFListOffset */
         put_le32(response + 48, 0); /* AFListSize */
@@ -650,7 +697,11 @@ static void rndis_command(HvXhci *x) {
         if (info_at > x->rndis_command_len || info_len > x->rndis_command_len - info_at) {
             status = 0xc0010015;
         } else if (oid == 0x0001010e && info_len >= 4) {
-            x->rndis_packet_filter = le32(command + info_at);
+            uint32_t next = le32(command + info_at);
+            int was_up = x->rndis_packet_filter != 0;
+            x->rndis_packet_filter = next;
+            if (!was_up && next) rndis_indicate(x, RNDIS_STATUS_MEDIA_CONNECT);
+            else if (was_up && !next) rndis_indicate(x, RNDIS_STATUS_MEDIA_DISCONNECT);
         } else if (oid != 0x01010103 && oid != 0x0001010f && oid != 0x0001021b && oid != 0xfd010101) {
             /* Accepted and ignored: multicast list, lookahead, RNDIS config parameter, PnP power state. */
             status = 0xc00000bb;
@@ -662,6 +713,7 @@ static void rndis_command(HvXhci *x) {
         break;
     }
     case 6: /* RESET_MSG */
+        rndis_protocol_reset(x);
         put_le32(response, 0x80000006);
         put_le32(response + 8, 0);
         put_le32(response + 12, 1); /* addressing reset */
@@ -674,6 +726,7 @@ static void rndis_command(HvXhci *x) {
         len = 16;
         break;
     case 3: /* HALT_MSG has no response */
+        rndis_protocol_reset(x);
         break;
     default:
         break;
@@ -682,6 +735,7 @@ static void rndis_command(HvXhci *x) {
         put_le32(response + 4, len);
         if (!rndis_queue_response(x, response, len))
             fprintf(stderr, "xhci: RNDIS response queue full\n");
+        else if (type == 2) rndis_indicate(x, RNDIS_STATUS_MEDIA_CONNECT);
     }
     x->rndis_command_len = 0;
     x->rndis_command_expected = 0;
@@ -770,9 +824,10 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         if (x->rndis_response_head == x->rndis_response_tail) return 0;
         uint32_t slot = x->rndis_response_head % 8;
         len = x->rndis_response_len[slot];
-        if (len > max) len = max;
+        if (len > max) return -1; /* do not consume a truncated RNDIS message */
         memcpy(out, x->rndis_responses[slot], (size_t)len);
         x->rndis_response_head++;
+        if (x->rndis_response_head != x->rndis_response_tail) x->rndis_notify_pending = 1;
         return len;
     } else if (type == 0x81 && req == 10) { /* GET_INTERFACE */
         uint8_t interface = setup[4];
@@ -795,8 +850,12 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         sl->protocol = (uint8_t)(value & 1);
         return 0;
     } else if (type == 0x01 && req == 11) { /* SET_INTERFACE */
-        if (is_rndis && (setup[4] >= 2 || setup[5] != 0 || value != 0)) return -1;
-        if (is_rndis) sl->interface_alt[setup[4]] = 0;
+        if (is_rndis) {
+            if (setup[4] >= 2) return -1;
+            /* Inbox RNDIS uses alt 0. Accept alt 1 too: stalling it stops the data path. */
+            sl->interface_alt[setup[4]] = (uint8_t)value;
+            return 0;
+        }
         return 0;
     } else if ((type & 0x60) == 0x20 ||
                (type == 0x00 && (req == 1 || req == 3)) ||
@@ -815,7 +874,7 @@ static void run_ep0(HvXhci *x, int slot) {
     HvXhciRing *r = &sl->ep[1];
     uint32_t trb[4];
     uint64_t at;
-    uint8_t setup[8], reply[256];
+    uint8_t setup[8], reply[512];
     int reply_len = 0, reply_off = 0, stalled = 0, td_short = 0;
     uint32_t edtla = 0;
     while (ring_peek(x, r, trb, &at)) {
@@ -1024,120 +1083,282 @@ static void run_msc_out(HvXhci *x, int slot) {
     }
 }
 
-static void run_rndis_out(HvXhci *x, int slot) {
-    HvXhciRing *r = &x->slots[slot].ep[8];
+static int trb_type(const uint32_t trb[4]) { return (trb[3] >> 10) & 0x3f; }
+static int trb_ch(const uint32_t trb[4]) { return (trb[3] >> 4) & 1; }
+static int trb_ioc(const uint32_t trb[4]) { return (trb[3] >> 5) & 1; }
+static int trb_isp(const uint32_t trb[4]) { return (trb[3] >> 2) & 1; }
+static int trb_idt(const uint32_t trb[4]) { return (trb[3] >> 6) & 1; }
+static uint32_t trb_xfer_len(const uint32_t trb[4]) { return trb[2] & 0x1ffff; }
+
+/* Bytes posted for this TD. Does not consume the ring. -1 if the chain is not closed yet
+   (the guest may still be writing TRBs; a partial sum must not be treated as the URB). */
+static int rndis_td_room(HvXhci *x, HvXhciRing *r) {
+    HvXhciRing tmp = *r;
     uint32_t trb[4];
     uint64_t at;
-    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
-        int type = (trb[3] >> 10) & 0x3f;
-        int ioc = (trb[3] >> 5) & 1;
-        int ch = (trb[3] >> 4) & 1;
+    uint32_t sum = 0;
+    for (int i = 0; i < 64 && ring_peek(x, &tmp, trb, &at); i++) {
+        int type = trb_type(trb);
+        int ch = trb_ch(trb);
+        ring_advance(&tmp);
+        if (type == TRB_NORMAL) sum += trb_xfer_len(trb);
+        if (type == TRB_EVENT_DATA || !ch) return (int)sum;
+    }
+    return -1;
+}
+
+/* Consume a TD we are not transferring, and generate one completion so the URB cannot hang. */
+static void rndis_fail_td(HvXhci *x, HvXhciRing *r, int slot, int dci, int cc) {
+    uint32_t trb[4];
+    uint64_t at;
+    for (int i = 0; i < 64 && ring_peek(x, r, trb, &at); i++) {
+        int type = trb_type(trb);
+        int ch = trb_ch(trb);
+        int ioc = trb_ioc(trb);
         if (type == TRB_EVENT_DATA) {
             uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
             ring_advance(r);
-            if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, CC_SUCCESS, 0, slot, 8);
-            if (!ch) break;
-            continue;
+            if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, cc, 0, slot, dci);
+            return;
+        }
+        ring_advance(r);
+        if (!ch) {
+            if (ioc) transfer_event(x, at, cc, trb_xfer_len(trb), slot, dci);
+            return;
+        }
+    }
+}
+
+static void rndis_finish_out(HvXhci *x) {
+    if (x->rndis_out_len >= 44) rndis_packet_transmit(x);
+    else x->rndis_out_len = 0;
+}
+
+static void run_rndis_out(HvXhci *x, int slot) {
+    HvXhciRing *r = &x->slots[slot].ep[8];
+    /* One URB. Do not read a chain until it is closed, or a later Event Data TRB completes with a short EDTLA. */
+    if (rndis_td_room(x, r) < 0) return;
+    uint32_t trb[4];
+    uint64_t at;
+    uint32_t got = 0;
+    x->rndis_out_len = 0;
+    for (int guard = 0; guard < 64 && ring_peek(x, r, trb, &at); guard++) {
+        int type = trb_type(trb);
+        int ioc = trb_ioc(trb);
+        int ch = trb_ch(trb);
+        if (type == TRB_EVENT_DATA) {
+            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+            int target = (int)(trb[2] >> 22);
+            ring_advance(r);
+            rndis_finish_out(x);
+            if (ioc) transfer_event_ed(x, target, ev, CC_SUCCESS, got, slot, 8);
+            return;
         }
         if (type != TRB_NORMAL) {
             ring_advance(r);
             if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 8);
-            if (!ch) break;
+            if (!ch) {
+                rndis_finish_out(x);
+                return;
+            }
             continue;
         }
-        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
-        uint32_t want = trb[2] & 0x1ffff;
-        uint32_t room = sizeof x->rndis_out - x->rndis_out_len;
+        uint32_t want = trb_xfer_len(trb);
+        uint32_t room = (uint32_t)sizeof x->rndis_out - x->rndis_out_len;
         uint32_t n = want < room ? want : room;
-        if (n) rd(x, buf, x->rndis_out + x->rndis_out_len, n);
+        if (n && trb_idt(trb)) {
+            if (n > 8) n = 8;
+            memcpy(x->rndis_out + x->rndis_out_len, trb, n);
+        } else if (n) {
+            rd(x, (uint64_t)trb[1] << 32 | trb[0], x->rndis_out + x->rndis_out_len, n);
+        }
         x->rndis_out_len += n;
+        got += n;
         ring_advance(r);
-        if (ioc) transfer_event(x, at, n < want ? CC_TRB_ERROR : CC_SUCCESS, want - n, slot, 8);
-        if (!ch) {
-            rndis_packet_transmit(x);
-            break;
-        }
-        if (n < want) {
+        int overflow = n < want;
+        if (overflow) {
             x->rndis_out_len = 0;
-            break;
+            if (ioc) transfer_event(x, at, CC_TRB_ERROR, want - n, slot, 8);
+            if (ch) rndis_fail_td(x, r, slot, 8, CC_TRB_ERROR);
+            return;
         }
+        if (!ch) {
+            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 8);
+            rndis_finish_out(x);
+            return;
+        }
+        if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 8);
     }
 }
 
 static void run_rndis_in(HvXhci *x, int slot) {
+    if (!x->rndis_packet_filter) return; /* hold frames until the miniport opens the data path */
     HvXhciRing *r = &x->slots[slot].ep[9];
-    uint32_t trb[4];
-    uint64_t at;
-    uint8_t packet[HV_XHCI_NET_FRAME_MAX];
-    for (int guard = 0; guard < 256 && ring_peek(x, r, trb, &at); guard++) {
-        int type = (trb[3] >> 10) & 0x3f;
-        int ioc = (trb[3] >> 5) & 1;
-        int ch = (trb[3] >> 4) & 1;
-        int isp = (trb[3] >> 2) & 1;
-        if (type == TRB_EVENT_DATA) {
-            uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
-            ring_advance(r);
-            if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, CC_SUCCESS, 0, slot, 9);
-            if (!ch) break;
-            continue;
-        }
-        if (type != TRB_NORMAL) {
-            ring_advance(r);
-            if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 9);
-            if (!ch) break;
-            continue;
-        }
+    uint8_t packet[2048];
+    for (int ntd = 0; ntd < 16; ntd++) {
+        int room = rndis_td_room(x, r);
+        if (room < 0) return;
         uint32_t frame_len = 0;
+        uint8_t *frame = NULL;
+        int too_small = 0;
         pthread_mutex_lock(&x->mu);
-        if (x->net_rx_head != x->net_rx_tail) {
+        while (x->net_rx_head != x->net_rx_tail) {
             uint32_t index = x->net_rx_head % HV_XHCI_NET_QUEUE;
-            frame_len = x->net_rx_len[index];
-            if (frame_len + 44 <= sizeof packet) {
-                put_le32(packet, 1);
-                put_le32(packet + 4, frame_len + 44);
-                put_le32(packet + 8, 36);
-                put_le32(packet + 12, frame_len);
-                memcpy(packet + 44, x->net_rx[index], frame_len);
-            } else {
-                frame_len = 0;
+            uint32_t len = x->net_rx_len[index];
+            uint8_t *cand = x->net_rx[index];
+            int fits = cand && len + 44 <= (uint32_t)room && len + 44 <= sizeof packet && len + 44 <= RNDIS_MAX_XFER;
+            if (cand && rndis_frame_allowed(x, cand, len) && fits) {
+                frame = cand;
+                frame_len = len;
+                break;
+            }
+            if (cand && rndis_frame_allowed(x, cand, len) && len + 44 <= RNDIS_MAX_XFER) {
+                too_small = 1;
+                break;
+            }
+            free(cand);
+            x->net_rx[index] = NULL;
+            x->net_rx_len[index] = 0;
+            x->net_rx_head++;
+        }
+        pthread_mutex_unlock(&x->mu);
+        if (too_small) {
+            rndis_fail_td(x, r, slot, 9, CC_TRB_ERROR);
+            if (xlog()) fprintf(stderr, "xhci: RNDIS RX buffer %d too small\n", room);
+            continue;
+        }
+        if (!frame) return;
+
+        uint32_t total = frame_len + 44;
+        memset(packet, 0, 44);
+        put_le32(packet, 1);
+        put_le32(packet + 4, total);
+        put_le32(packet + 8, 36); /* data at offset 44, relative to RequestId/DataOffset field */
+        put_le32(packet + 12, frame_len);
+        memcpy(packet + 44, frame, frame_len);
+
+        uint32_t trb[4];
+        uint64_t at;
+        uint32_t off = 0;
+        int finished = 0;
+        for (int guard = 0; guard < 64 && !finished && ring_peek(x, r, trb, &at); guard++) {
+            int type = trb_type(trb);
+            int ioc = trb_ioc(trb);
+            int ch = trb_ch(trb);
+            int isp = trb_isp(trb);
+            if (type == TRB_EVENT_DATA) {
+                uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+                ring_advance(r);
+                int cc = off < (uint32_t)room ? CC_SHORT_PACKET : CC_SUCCESS;
+                if (ioc) transfer_event_ed(x, (int)(trb[2] >> 22), ev, cc, off, slot, 9);
+                finished = 1;
+                break;
+            }
+            if (type != TRB_NORMAL) {
+                ring_advance(r);
+                if (ioc) transfer_event(x, at, CC_SUCCESS, 0, slot, 9);
+                if (!ch) finished = 1;
+                continue;
+            }
+            uint32_t want = trb_xfer_len(trb);
+            uint32_t n = 0;
+            if (off < total && want && !trb_idt(trb)) {
+                uint32_t left = total - off;
+                n = left < want ? left : want;
+                wr(x, (uint64_t)trb[1] << 32 | trb[0], packet + off, n);
+                off += n;
+            }
+            int short_packet = off >= total && n < want;
+            ring_advance(r);
+            if (ioc || (isp && short_packet))
+                transfer_event(x, at, short_packet ? CC_SHORT_PACKET : CC_SUCCESS, want - n, slot, 9);
+            if (off >= total && ch) {
+                /* Retire the rest of the URB. Event Data must carry the bytes actually written. */
+                while (ch && ring_peek(x, r, trb, &at)) {
+                    int t2 = trb_type(trb);
+                    int ioc2 = trb_ioc(trb);
+                    ch = trb_ch(trb);
+                    if (t2 == TRB_EVENT_DATA) {
+                        uint64_t ev = (uint64_t)trb[1] << 32 | trb[0];
+                        ring_advance(r);
+                        if (ioc2) transfer_event_ed(x, (int)(trb[2] >> 22), ev,
+                                                    off < (uint32_t)room ? CC_SHORT_PACKET : CC_SUCCESS, off, slot, 9);
+                        break;
+                    }
+                    ring_advance(r);
+                    if (!ch && ioc2) transfer_event(x, at, CC_SHORT_PACKET, trb_xfer_len(trb), slot, 9);
+                }
+                finished = 1;
+            } else if (off >= total || !ch) {
+                finished = 1;
             }
         }
-        pthread_mutex_unlock(&x->mu);
-        if (!frame_len) break;
-        uint32_t total = frame_len + 44;
-        uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
-        uint32_t want = trb[2] & 0x1ffff;
-        if (want < total) {
-            if (ioc || isp) transfer_event(x, at, CC_TRB_ERROR, want, slot, 9);
-            break;
-        }
-        wr(x, buf, packet, total);
-        ring_advance(r);
-        if (ioc || isp) transfer_event(x, at, total < want ? CC_SHORT_PACKET : CC_SUCCESS, want - total, slot, 9);
+        if (!finished) rndis_fail_td(x, r, slot, 9, CC_TRB_ERROR);
         pthread_mutex_lock(&x->mu);
-        uint32_t index = x->net_rx_head++ % HV_XHCI_NET_QUEUE;
-        free(x->net_rx[index]);
-        x->net_rx[index] = NULL;
-        x->net_rx_len[index] = 0;
+        if (x->net_rx_head != x->net_rx_tail && x->net_rx[x->net_rx_head % HV_XHCI_NET_QUEUE] == frame) {
+            free(frame);
+            x->net_rx[x->net_rx_head % HV_XHCI_NET_QUEUE] = NULL;
+            x->net_rx_len[x->net_rx_head % HV_XHCI_NET_QUEUE] = 0;
+            x->net_rx_head++;
+        }
         pthread_mutex_unlock(&x->mu);
-        if (!ch || total < want) break;
+        if (!finished) return;
     }
 }
 
 static void run_rndis_notify(HvXhci *x, int slot) {
-    if (!x->rndis_notify_pending) return;
+    if (x->rndis_response_head == x->rndis_response_tail) {
+        x->rndis_notify_pending = 0;
+        return;
+    }
     HvXhciRing *r = &x->slots[slot].ep[7];
+    if (rndis_td_room(x, r) < 0) return;
     uint32_t trb[4];
     uint64_t at;
-    if (!ring_peek(x, r, trb, &at) || ((trb[3] >> 10) & 0x3f) != TRB_NORMAL) return;
-    uint8_t notification[8] = {0xa1, 1, 0, 0, 0, 0, 0, 0};
-    uint64_t buf = (uint64_t)trb[1] << 32 | trb[0];
-    uint32_t want = trb[2] & 0x1ffff;
-    uint32_t n = want < sizeof notification ? want : (uint32_t)sizeof notification;
-    if (n) wr(x, buf, notification, n);
-    ring_advance(r);
-    transfer_event(x, at, n < sizeof notification ? CC_SHORT_PACKET : CC_SUCCESS,
-                   want - n, slot, 7);
+    uint8_t note[8] = {0xa1, 1, 0, 0, 0, 0, 0, 0};
+    int sent = 0;
+    int short_packet = 0;
+    while (ring_peek(x, r, trb, &at)) {
+        int type = trb_type(trb);
+        int ioc = trb_ioc(trb);
+        int ch = trb_ch(trb);
+        int isp = trb_isp(trb);
+        if (type != TRB_NORMAL) {
+            ring_advance(r);
+            if (type == TRB_EVENT_DATA && ioc)
+                transfer_event_ed(x, (int)(trb[2] >> 22), (uint64_t)trb[1] << 32 | trb[0],
+                                   short_packet ? CC_SHORT_PACKET : CC_SUCCESS, (uint32_t)sent, slot, 7);
+            else if (ioc)
+                transfer_event(x, at, CC_SUCCESS, 0, slot, 7);
+            if (!ch || type == TRB_EVENT_DATA) break;
+            continue;
+        }
+        uint32_t want = trb_xfer_len(trb);
+        uint32_t n = 0;
+        if (!sent && want && !trb_idt(trb)) {
+            n = want < sizeof note ? want : (uint32_t)sizeof note;
+            wr(x, (uint64_t)trb[1] << 32 | trb[0], note, n);
+            sent = (int)n;
+            short_packet = n < want;
+        }
+        ring_advance(r);
+        if (ioc || (isp && short_packet))
+            transfer_event(x, at, short_packet ? CC_SHORT_PACKET : CC_SUCCESS, want - n, slot, 7);
+        if (!ch) break;
+        if (!sent) continue;
+        while (ch && ring_peek(x, r, trb, &at)) {
+            int t2 = trb_type(trb);
+            int ioc2 = trb_ioc(trb);
+            ch = trb_ch(trb);
+            ring_advance(r);
+            if (t2 == TRB_EVENT_DATA && ioc2)
+                transfer_event_ed(x, (int)(trb[2] >> 22), (uint64_t)trb[1] << 32 | trb[0],
+                                   short_packet ? CC_SHORT_PACKET : CC_SUCCESS, (uint32_t)sent, slot, 7);
+            else if (!ch && ioc2)
+                transfer_event(x, at, short_packet ? CC_SHORT_PACKET : CC_SUCCESS, 0, slot, 7);
+        }
+        break;
+    }
     x->rndis_notify_pending = x->rndis_response_head != x->rndis_response_tail;
 }
 
@@ -1274,7 +1495,10 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
-                if (slot == x->rndis_slot) x->rndis_slot = 0;
+                if (slot == x->rndis_slot) {
+                    rndis_protocol_reset(x);
+                    x->rndis_slot = 0;
+                }
                 if (slot == x->media_slot) x->media_slot = 0;
                 memset(&x->slots[slot], 0, sizeof x->slots[slot]);
             }
@@ -1336,6 +1560,7 @@ static void run_commands(HvXhci *x) {
         }
         case TRB_RESET_DEVICE: {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
+                if (slot == x->rndis_slot) rndis_protocol_reset(x);
                 for (int dci = 2; dci < HV_XHCI_EPS; dci++) x->slots[slot].ep_running[dci] = 0;
                 uint32_t dw3 = (uint32_t)1 << 27;
                 wr(x, out_ctx(x, slot) + 12, &dw3, 4);
@@ -1372,6 +1597,7 @@ static void port_write(HvXhci *x, int p, uint32_t v) {
     if (v & PORT_PR) {
         s = (s & ~(0xfu << PORT_PLS_SHIFT)) | PORT_PED | PORT_PRC;
         x->portsc[p] = s;
+        if (p == 2) rndis_protocol_reset(x);
         port_event(x, p);
         return;
     }
@@ -1390,6 +1616,7 @@ static void port_write(HvXhci *x, int p, uint32_t v) {
 }
 
 static void reset(HvXhci *x) {
+    rndis_drop_rx(x);
     x->usbcmd = 0;
     x->usbsts = 1; /* HCHalted */
     x->dnctrl = x->config = 0;
@@ -1665,6 +1892,7 @@ void hv_xhci_poll(HvXhci *x) {
     if (x->rndis_slot) {
         int slot = x->rndis_slot;
         if (x->slots[slot].ep_running[7]) run_rndis_notify(x, slot);
+        if (x->slots[slot].ep_running[8]) run_rndis_out(x, slot);
         if (x->slots[slot].ep_running[9]) run_rndis_in(x, slot);
     }
 }
@@ -1676,7 +1904,9 @@ void hv_xhci_set_network(HvXhci *x, void (*transmit)(void *, const uint8_t *, ui
 }
 
 int hv_xhci_network_receive(HvXhci *x, const uint8_t *frame, uint32_t len) {
-    if (!x || !frame || len < 14 || len + 44 > HV_XHCI_NET_FRAME_MAX) return 0;
+    if (!x || !frame) return 0;
+    /* Drop, do not stall the SLIRP queue: a short or oversized frame can never be a DHCP/IP packet we will send. */
+    if (len < 14 || len + 44 > RNDIS_MAX_XFER) return 1;
     uint8_t *copy = malloc(len);
     if (!copy) return 0;
     memcpy(copy, frame, len);

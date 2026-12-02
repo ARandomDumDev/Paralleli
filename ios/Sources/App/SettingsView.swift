@@ -93,7 +93,7 @@ struct SettingsView: View {
         } header: {
             Text("Network")
         } footer: {
-            Text("Paralleli provides an experimental USB RNDIS adapter and SLIRP NAT. Guest → NAT counts frames queued for SLIRP; NAT → guest counts frames queued for the virtual adapter. Neither proves DHCP, DNS, or internet access. Windows is expected to use its inbox RNDIS driver, but driver binding is unverified. This is virtual Ethernet, not guest Wi-Fi.")
+            Text("Paralleli provides a USB RNDIS Ethernet adapter and SLIRP NAT. Windows should bind its inbox Remote NDIS driver and get 10.0.2.15 by DHCP. Guest → NAT counts frames queued for SLIRP; NAT → guest counts frames queued for the adapter. This is virtual Ethernet, not guest Wi-Fi.")
         }
     }
 
@@ -131,7 +131,7 @@ struct SettingsView: View {
             LabeledContent("JIT", value: vm.jitStatus)
             LabeledContent("Engine", value: "ARM64 JIT · software MMU")
             LabeledContent("Guest", value: "User-supplied Windows 11 ARM64")
-            LabeledContent("Networking", value: "Experimental RNDIS · SLIRP NAT")
+            LabeledContent("Networking", value: "RNDIS Ethernet · SLIRP NAT")
             NavigationLink("Licences") { LicencesView() }
         } header: {
             Text("About")
