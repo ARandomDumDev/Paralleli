@@ -90,6 +90,45 @@ static void ged_write(void *opaque, uint64_t off, uint64_t v, unsigned size) {
     (void)size;
 }
 
+/* The ACPI battery's registers (devices/asl/battery.asl): present, AC online, state, remaining mWh, rate mW, mV.
+   A 100 Wh battery in mWh, so the percentage is remaining / 1000. */
+static uint64_t battery_read(void *opaque, uint64_t off, unsigned size) {
+    (void)size;
+    HvWinVirt *b = opaque;
+    uint32_t present = __atomic_load_n(&b->battery_present, __ATOMIC_ACQUIRE);
+    uint32_t percent = __atomic_load_n(&b->battery_percent, __ATOMIC_RELAXED);
+    uint32_t charging = __atomic_load_n(&b->battery_charging, __ATOMIC_RELAXED);
+    uint32_t ac = __atomic_load_n(&b->battery_ac, __ATOMIC_RELAXED);
+    switch (off) {
+    case 0x00: return present;
+    case 0x04: return ac;
+    case 0x08: return charging ? 2 : ac ? 0 : 1; /* bit 0 discharging, bit 1 charging */
+    case 0x0c: return percent * 1000;
+    case 0x10: return charging ? 10000 : ac ? 0 : 8000;
+    case 0x14: return 11400;
+    default: return 0;
+    }
+}
+
+static void battery_write(void *opaque, uint64_t off, uint64_t v, unsigned size) {
+    (void)opaque, (void)off, (void)v, (void)size;
+}
+
+void hv_winvirt_set_battery(HvWinVirt *b, int percent, int charging, int on_ac) {
+    if (!b || !b->gic) return;
+    uint32_t present = percent >= 0, pct = percent < 0 ? 0 : percent > 100 ? 100 : (uint32_t)percent;
+    uint32_t chg = present && charging != 0, ac = on_ac != 0;
+    int changed = b->battery_present != present || b->battery_percent != pct || b->battery_charging != chg ||
+                  b->battery_ac != ac;
+    if (!changed) return;
+    __atomic_store_n(&b->battery_percent, pct, __ATOMIC_RELAXED);
+    __atomic_store_n(&b->battery_charging, chg, __ATOMIC_RELAXED);
+    __atomic_store_n(&b->battery_ac, ac, __ATOMIC_RELAXED);
+    __atomic_store_n(&b->battery_present, present, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&b->ged_events, 0x4U, __ATOMIC_ACQ_REL);
+    hv_gicv3_pend(b->gic, WINVIRT_INTID_GED);
+}
+
 static uint64_t tick_locked(HvMachine *m, HvCpu *cpu) {
     HvWinVirt *b = m->tick_opaque;
     uint64_t deadline = hv_timer_update(b->gic, cpu);
@@ -185,6 +224,7 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
     b->rtc = hv_pl031_create(m, b->gic, WINVIRT_RTC_PA, WINVIRT_INTID_RTC);
     b->gpio = hv_pl061_create(m, b->gic, WINVIRT_GPIO_PA, WINVIRT_INTID_GPIO);
     hv_machine_add_mmio(m, WINVIRT_GED_PA, 0x1000, b, ged_read, ged_write, "acpi-ged");
+    hv_machine_add_mmio(m, WINVIRT_BATTERY_PA, 0x1000, b, battery_read, battery_write, "acpi-battery");
 
     b->fw_cfg = hv_fw_cfg_create(m, WINVIRT_FW_CFG_PA, (uint16_t)ncpus);
     b->fb = hv_fb_display_create(m, b->fw_cfg);

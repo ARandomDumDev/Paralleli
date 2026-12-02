@@ -115,7 +115,7 @@ final class AppSettings: ObservableObject {
 
     private init() {
         resolution = ResolutionPreset(rawValue: store.string(forKey: "display.resolution") ?? "") ?? .fast
-        fit = DisplayFit(rawValue: store.string(forKey: "display.fit") ?? "") ?? .safe
+        fit = DisplayFit(rawValue: store.string(forKey: "display.fit") ?? "") ?? .edge
         sharpPixels = store.bool(forKey: "display.sharpPixels")
         limitTo30 = store.bool(forKey: "display.limitTo30")
         showStats = store.bool(forKey: "display.showStats")
@@ -135,9 +135,6 @@ final class AppSettings: ObservableObject {
 
 /// The landscape area Windows fills, and the framebuffer size that matches its shape.
 struct DisplayPlan: Equatable {
-    static let controlRailWidth: CGFloat = 88
-    static let controlRailBreakpoint: CGFloat = 960
-
     /// Points, landscape.
     let area: CGSize
     let pixelWidth: Int
@@ -146,17 +143,12 @@ struct DisplayPlan: Equatable {
     var aspect: CGFloat { CGFloat(pixelWidth) / CGFloat(pixelHeight) }
     var label: String { "\(pixelWidth) × \(pixelHeight)" }
 
-    static func usesControlRail(bounds: CGSize) -> Bool {
-        bounds.width > bounds.height && bounds.width >= controlRailBreakpoint
-    }
-
     /// `bounds` and `insets` may be given in either orientation; the plan is always for landscape.
     static func make(resolution: ResolutionPreset, fit: DisplayFit, bounds: CGSize, insets: UIEdgeInsets,
                      scale: CGFloat, isPhone: Bool) -> DisplayPlan {
         let long = max(bounds.width, bounds.height)
         let short = min(bounds.width, bounds.height)
-        let rail = usesControlRail(bounds: bounds) ? controlRailWidth : 0
-        let availableWidth = long - rail
+        let availableWidth = long
 
         if resolution == .classic {
             let h = short

@@ -131,7 +131,9 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
-/* Composite CDC/RNDIS function; the Microsoft OS compat ID selects Windows' inbox RNDIS driver. */
+/* Composite RNDIS function. The control interface is the Wireless Controller / RF / RNDIS class (0xe0/1/3), which
+   Windows 10 and 11 bind to their inbox "Remote NDIS based Internet Sharing Device" driver (as for Android
+   tethering); the Microsoft OS compat ID asks for the same driver through the older route. */
 static const uint8_t rndis_device_desc[18] = {
     18, 1, 0x00, 0x02, 0xef, 0x02, 0x01, 64,
     0x25, 0x05, 0xa2, 0xa4,
@@ -140,8 +142,8 @@ static const uint8_t rndis_device_desc[18] = {
 
 static const uint8_t rndis_config_desc[] = {
     9, 2, 75, 0, 2, 1, 0, 0x80, 50,
-    8, 0x0b, 0, 2, 0x02, 0x06, 0x00, 0,
-    9, 4, 0, 0, 1, 0x02, 0x02, 0xff, 0,
+    8, 0x0b, 0, 2, 0xe0, 0x01, 0x03, 0,
+    9, 4, 0, 0, 1, 0xe0, 0x01, 0x03, 0,
     5, 0x24, 0x00, 0x10, 0x01,
     5, 0x24, 0x01, 0x00, 1,
     4, 0x24, 0x02, 0x00,
@@ -157,7 +159,7 @@ _Static_assert(sizeof rndis_config_desc == 75, "RNDIS configuration descriptor l
 static const uint8_t rndis_compat_id_desc[40] = {
     40, 0, 0, 0, 0x00, 0x01, 0x04, 0x00, 1, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 'R', 'N', 'D', 'I', 'S', 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
+    '5', '1', '6', '2', '0', '0', '1', 0,
     0, 0, 0, 0, 0, 0,
 };
 _Static_assert(sizeof rndis_compat_id_desc == 40, "RNDIS compatible ID descriptor length");
@@ -547,7 +549,7 @@ static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
     static const uint32_t supported[] = {
         0x00010101, 0x00010102, 0x00010103, 0x00010104, 0x00010106, 0x00010107,
         0x0001010a, 0x0001010b, 0x0001010c, 0x0001010d, 0x0001010e, 0x0001010f,
-        0x00010111, 0x00010113, 0x00010114, 0x00010115, 0x00010202, 0x00020101,
+        0x00010111, 0x00010113, 0x00010114, 0x00010115, 0x00010116, 0x00010202, 0x00020101,
         0x00020102, 0x00020103, 0x00020104, 0x00020105, 0x01010101, 0x01010102,
         0x01010103, 0x01010104,
     };
@@ -584,6 +586,7 @@ static uint32_t rndis_query_oid(HvXhci *x, uint32_t oid, uint8_t *data) {
     case 0x00010113: value = 0x0d; break;
     case 0x00010114: value = 0; break; /* media connected */
     case 0x00010115: value = 1; break;
+    case 0x00010116: value = 0x00010000; break; /* vendor driver version */
     case 0x00010202: value = 0; break; /* unspecified physical medium */
     case 0x00020101:
     case 0x00020102:
@@ -648,7 +651,8 @@ static void rndis_command(HvXhci *x) {
             status = 0xc0010015;
         } else if (oid == 0x0001010e && info_len >= 4) {
             x->rndis_packet_filter = le32(command + info_at);
-        } else if (oid != 0x01010103) {
+        } else if (oid != 0x01010103 && oid != 0x0001010f && oid != 0x0001021b && oid != 0xfd010101) {
+            /* Accepted and ignored: multicast list, lookahead, RNDIS config parameter, PnP power state. */
             status = 0xc00000bb;
         }
         put_le32(response, 0x80000005);

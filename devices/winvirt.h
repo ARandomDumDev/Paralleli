@@ -34,6 +34,7 @@
 #define WINVIRT_FW_CFG_PA     0x09020000ULL
 #define WINVIRT_GPIO_PA       0x09030000ULL
 #define WINVIRT_GED_PA        0x09080000ULL
+#define WINVIRT_BATTERY_PA    0x09090000ULL
 #define WINVIRT_PCIE_MMIO_PA  0x10000000ULL
 #define WINVIRT_PCIE_MMIO_SZ  0x2eff0000ULL
 #define WINVIRT_PCIE_PIO_PA   0x3eff0000ULL
@@ -80,6 +81,8 @@ typedef struct HvWinVirt {
     HvVirtioSnd *snd;
 
     uint32_t ged_events;
+    /* The host's battery as the guest's ACPI battery: percent, charging, on external power. */
+    uint32_t battery_present, battery_percent, battery_charging, battery_ac;
     void (*poll)(void);
 } HvWinVirt;
 
@@ -89,5 +92,7 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
                       HvDisk *disk0, HvDisk *disk1, int enable_sound);
 void hv_winvirt_reset_cpu(HvWinVirt *b);
 void hv_winvirt_power_button(HvWinVirt *b);
+/* percent < 0: the host has no battery. Tells the guest when the state changed. */
+void hv_winvirt_set_battery(HvWinVirt *b, int percent, int charging, int on_ac);
 
 #endif

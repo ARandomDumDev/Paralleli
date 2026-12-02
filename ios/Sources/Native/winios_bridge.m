@@ -100,8 +100,26 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         [nc addObserver:self selector:@selector(onAppBackgroundOrTerminate:) name:UIApplicationWillTerminateNotification object:nil];
         [nc addObserver:self selector:@selector(onAppBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
         [nc addObserver:self selector:@selector(onAudioInterruption:) name:AVAudioSessionInterruptionNotification object:nil];
+        [nc addObserver:self selector:@selector(updateBattery) name:UIDeviceBatteryLevelDidChangeNotification object:nil];
+        [nc addObserver:self selector:@selector(updateBattery) name:UIDeviceBatteryStateDidChangeNotification object:nil];
     }
     return self;
+}
+
+/* The device's battery becomes Windows' battery (an ACPI battery and AC adapter). */
+- (void)updateBattery {
+    if (!_vmRunning) return;
+    UIDevice *device = UIDevice.currentDevice;
+    device.batteryMonitoringEnabled = YES;
+    float level = device.batteryLevel;
+    UIDeviceBatteryState state = device.batteryState;
+    if (level < 0.0f || state == UIDeviceBatteryStateUnknown) {
+        hv_winvm_set_battery(-1, 0, 1); /* a Simulator or a device without a battery: Windows shows a desktop PC */
+        return;
+    }
+    BOOL charging = state == UIDeviceBatteryStateCharging;
+    BOOL onPower = charging || state == UIDeviceBatteryStateFull;
+    hv_winvm_set_battery((int)lroundf(level * 100.0f), charging, onPower);
 }
 
 - (void)configureAudioSessionAndMicPermission {
@@ -574,6 +592,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     [[UIApplication sharedApplication] setIdleTimerDisabled:YES];
 
     hv_winvm_start(1, vm_exit_trampoline);
+    [self updateBattery];
 
     [self startDiagTimer];
     dispatch_async(_diagQueue, ^{ [self writeDiagnosticsSnapshot]; });

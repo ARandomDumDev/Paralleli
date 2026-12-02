@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "acpi.h"
+#include "acpi_battery_aml.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -407,22 +408,14 @@ static void build_dsdt(Buf *tabs, int ncpus) {
         aml_name_str(&ged, "_UID", "GED");
         aml_crs_mem32_irq(&crs, 0, 0, 41U, 1, 1, 0);
         aml_name_buf(&ged, "_CRS", crs.buf, crs.len);
-        static const uint8_t ged_evt[] = {
-            /* OperationRegion (EREG, SystemMemory, 0x09080000, 0x04) */
-            0x5b, 0x80, 'E', 'R', 'E', 'G', 0x00, 0x0c, 0x00, 0x00, 0x08, 0x09, 0x0a, 0x04,
-            /* Field (EREG, DWordAcc, NoLock, WriteAsZeros) { ESEL, 32 } */
-            0x5b, 0x81, 0x0b, 'E', 'R', 'E', 'G', 0x43, 'E', 'S', 'E', 'L', 0x20,
-            /* Method (_EVT, 1, Serialized) { Local0 = ESEL; If ((Local0 & 2) == 2) { Notify (PWRB, 0x80) } } */
-            0x14, 0x1d, '_', 'E', 'V', 'T', 0x09,
-            0x70, 'E', 'S', 'E', 'L', 0x60,
-            0xa0, 0x10, 0x93, 0x7b, 0x60, 0x0a, 0x02, 0x00, 0x0a, 0x02,
-            0x86, 'P', 'W', 'R', 'B', 0x0a, 0x80,
-        };
-        b_put(&ged, ged_evt, sizeof ged_evt);
+        b_put(&ged, ged_evt_aml, sizeof ged_evt_aml);
         aml_device(&sb, "GED_", &ged);
         free(crs.buf);
         free(ged.buf);
     }
+
+    /* Battery and AC adapter (registers at WINVIRT_BATTERY_PA, see devices/asl/battery.asl) */
+    b_put(&sb, battery_aml, sizeof battery_aml);
 
     /* Wrap in Scope (\_SB_) */
     b_u8(tabs, 0x10); /* ScopeOp */
