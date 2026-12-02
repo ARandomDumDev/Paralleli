@@ -43,7 +43,6 @@ final class VMController: ObservableObject {
     /// Where Windows' desktop sits in the picture (0...1). Smaller than the whole picture when
     /// Windows is still set to a desktop size from another screen.
     @Published private(set) var desktopRect = CGRect(x: 0, y: 0, width: 1, height: 1)
-    var desktopIsScaled: Bool { desktopRect.width < 0.985 || desktopRect.height < 0.985 }
 
     let settings = AppSettings.shared
     let isSimulator = WinIOSBridge.shared.isSimulator

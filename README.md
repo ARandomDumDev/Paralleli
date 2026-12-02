@@ -105,7 +105,8 @@ which a trimmed-down image may have turned off.
 Paralleli presents a USB RNDIS Ethernet adapter and advertises Microsoft's compatible ID for
 Windows' inbox RNDIS driver. No guest-tools ISO or manual driver install should be needed. The
 adapter is intended to share the device's active Wi-Fi or cellular connection; Windows does not
-scan for or select the device's Wi-Fi network.
+scan for or select the device's Wi-Fi network. Windows sees virtual Ethernet, not a Wi-Fi adapter;
+iOS automatically routes the shared connection over its active Wi-Fi, cellular, or wired link.
 
 ### The display driver
 
