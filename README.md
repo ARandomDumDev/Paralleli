@@ -18,8 +18,10 @@ internet access has not been verified.
 - Faster speed
 - Experimental virtual Ethernet and user-mode NAT (internet access unverified)
 - More accurate About screen
-- The session layout adapts to the available window size; wide landscape windows get a separate
-  control rail, while phones keep the edge controls.
+- Full-screen session: no side bar, just floating Liquid Glass buttons that fold away to a tab.
+- New app icon, also shown while Windows starts.
+- Windows sees the iPad's battery (ACPI battery and AC adapter), so it shows a battery meter.
+- Guest DNS is answered through iOS's resolver (`host/dns_proxy.c`, from Henge).
 
 **Touch gestures**
 
@@ -102,15 +104,25 @@ which a trimmed-down image may have turned off.
 
 ### Network driver
 
-Paralleli presents a USB RNDIS Ethernet adapter and advertises Microsoft's compatible ID for the
-Windows RNDIS driver. Traffic is routed through libslirp user-mode NAT. Windows sees virtual
+Paralleli presents a USB RNDIS Ethernet adapter, using the Wireless Controller RNDIS class
+(E0/01/03) and Microsoft's compatible ID that Windows' inbox RNDIS driver binds to. DNS queries
+from the guest are answered through iOS's resolver, as in Henge. Traffic is routed through libslirp user-mode NAT. Windows sees virtual
 Ethernet, not a Wi-Fi adapter. End-to-end Windows driver binding and internet connectivity have
 not been verified; the Network section in Settings reports frame counters to help diagnose traffic.
+
+### Battery
+
+The iPad's battery level and charging state are passed to Windows through an ACPI control-method
+battery and AC adapter (`devices/asl/battery.asl`, compiled by `scripts/gen_acpi_aml.py`), so
+Windows shows its normal battery meter and updates it as the level changes.
 
 ### The display driver
 
 Windows uses its built-in Microsoft Basic Display Driver with the firmware framebuffer. The
 resolution is selected in Paralleli before Windows starts; no virtio display driver is required.
+There is no 2D or 3D GPU acceleration: Windows draws on the processor, and the iPad's GPU is not
+exposed to it. Windows' window corners are drawn by its own compositor and cannot be forced by
+exposing a GPU.
 
 ### Filling the whole screen
 
@@ -131,7 +143,6 @@ build works, and a firmware reboot is patched again.
 
 The size comes from the screen: the landscape area Windows will fill, at a height picked by the
 resolution setting (720, 900, 1080 or every pixel), with the width following the screen's shape.
-On wide landscape windows, the control rail is reserved outside the Windows picture.
 Because the size is fixed at boot, changing it takes a restart of Windows. Windows draws everything
 on the processor, so **Fast** really is faster; raise the scale in Windows' display settings if text
 looks small.

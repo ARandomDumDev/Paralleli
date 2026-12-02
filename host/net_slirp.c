@@ -1,6 +1,7 @@
 /* The guest's network: user-mode NAT through libslirp (as QEMU's -netdev user),
    so it needs no root and no entitlement. 10.0.2.0/24: the host is 10.0.2.2,
-   DNS 10.0.2.3, the guest gets 10.0.2.15 by DHCP.
+   DNS 10.0.2.3, the guest gets 10.0.2.15 by DHCP. DNS over UDP is answered through the
+   host's own resolver (dns_proxy.c), not libslirp's choice of name server.
 
    libslirp is not thread-safe, so it lives on one thread with its sockets and
    timers. Frames the guest sends are queued to it (and the thread woken through
@@ -8,6 +9,7 @@
    USB RNDIS device on the CPU thread (hv_net_poll), which may only take them
    when the guest has posted receive buffers. */
 #include "net_slirp.h"
+#include "dns_proxy.h"
 #include "share.h"
 
 #include <arpa/inet.h>
@@ -373,10 +375,25 @@ static void *net_thread(void *unused) {
     return NULL;
 }
 
+/* A DNS lookup's thread (dns_proxy.c): its answer for the guest, or the query back for libslirp. */
+static void dns_send(const uint8_t *frame, uint32_t len, int guest) {
+    if (guest) {
+        log_frame("rx dns", frame, len);
+        if (push(&to_guest, frame, len)) hv_machine_wake(machine);
+    } else if (push(&to_host, frame, len)) {
+        char c = 0;
+        (void)!write(wake_pipe[1], &c, 1);
+    }
+}
+
 /* CPU thread: the guest sent a frame. */
 static void transmit(void *opaque, const uint8_t *frame, uint32_t len) {
     (void)opaque;
     log_frame("tx", frame, len);
+    if (hv_dns_proxy_take(frame, len, dns_send)) {
+        atomic_fetch_add_explicit(&guest_tx_frames, 1, memory_order_relaxed);
+        return;
+    }
     if (push(&to_host, frame, len)) {
         atomic_fetch_add_explicit(&guest_tx_frames, 1, memory_order_relaxed);
         char c = 0;
@@ -408,6 +425,7 @@ void hv_net_stats(uint64_t *tx, uint64_t *rx) {
 
 int hv_net_attach(HvMachine *m, HvXhci *x) {
     machine = m;
+    hv_dns_proxy_start();
     pthread_mutex_init(&to_guest.mu, NULL);
     pthread_mutex_init(&to_host.mu, NULL);
     if (pipe(wake_pipe) != 0) return -1;

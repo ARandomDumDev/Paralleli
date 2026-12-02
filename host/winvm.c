@@ -365,6 +365,10 @@ void hv_winvm_power_button(void) {
     hv_winvirt_power_button(&board);
 }
 
+void hv_winvm_set_battery(int percent, int charging, int on_ac) {
+    hv_winvirt_set_battery(&board, percent, charging, on_ac);
+}
+
 void hv_winvm_key_hid(uint8_t usage, int down) {
     if (board.usb) hv_xhci_key(board.usb, usage, down);
 }
