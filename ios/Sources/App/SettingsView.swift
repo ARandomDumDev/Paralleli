@@ -84,12 +84,12 @@ struct SettingsView: View {
 
     private var network: some View {
         Section {
-            Label("USB Ethernet adapter (RNDIS)", systemImage: "network")
+            Label("Windows network: virtual Ethernet", systemImage: "network")
                 .foregroundStyle(Palette.accent)
         } header: {
             Text("Network")
         } footer: {
-            Text("Paralleli advertises Microsoft’s compatible ID for Windows’ inbox RNDIS driver. The adapter is intended to share the device’s active Wi-Fi or cellular connection; Windows does not join that Wi-Fi network.")
+            Text("Windows sees a virtual Ethernet adapter and Paralleli shares the device’s active Wi-Fi, cellular, or wired connection. iOS chooses the active host connection automatically. This does not create a Wi-Fi adapter inside Windows; the USB device advertises the RNDIS ID used to select Microsoft’s inbox driver.")
         }
     }
 

@@ -41,6 +41,7 @@ static WinIOSBridge *s_shared_bridge = nil;
     BOOL _starting;
 }
 - (void)handleVMExitWithReason:(NSString *)reason;
+- (void)onAppBecomeActive:(NSNotification *)note;
 - (void)updateUnpackProgress:(double)frac;
 - (void)startDiagTimer;
 - (void)stopDiagTimer;
@@ -97,6 +98,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
         [nc addObserver:self selector:@selector(onAppBackgroundOrTerminate:) name:UIApplicationDidEnterBackgroundNotification object:nil];
         [nc addObserver:self selector:@selector(onAppBackgroundOrTerminate:) name:UIApplicationWillTerminateNotification object:nil];
+        [nc addObserver:self selector:@selector(onAppBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
         [nc addObserver:self selector:@selector(onAudioInterruption:) name:AVAudioSessionInterruptionNotification object:nil];
     }
     return self;
@@ -144,6 +146,15 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
             hv_winvm_flush_disks();
         });
     }
+}
+
+- (void)onAppBecomeActive:(NSNotification *)note {
+    (void)note;
+    if (!_vmRunning) return;
+    CAMetalLayer *layer = _pendingLayer;
+    if (layer) hv_winvm_set_display_layer((__bridge void *)layer);
+    /* iOS may discard the layer contents while the app is suspended. */
+    hv_fb_metal_request_redraw();
 }
 
 - (void)notifyChanged {

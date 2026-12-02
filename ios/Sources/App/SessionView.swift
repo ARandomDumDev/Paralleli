@@ -20,7 +20,6 @@ struct SessionView: View {
     @State private var confirmShutDown = false
     @State private var confirmStop = false
     @State private var toast: String?
-    @State private var hideSizeHint = false
 
     var body: some View {
         GeometryReader { geo in
@@ -334,15 +333,6 @@ struct SessionView: View {
             .frame(width: full.width, height: full.height)
         }
 
-        if vm.phase == .running, vm.desktopIsScaled, !hideSizeHint, keyboardHeight == 0 {
-            // At the top: the bottom edge is where the Windows taskbar is.
-            sizeHint
-                .padding(.horizontal, 12)
-                .frame(width: full.width)
-                .offset(y: top)
-                .transition(.opacity)
-        }
-
         if let toast {
             Text(toast)
                 .font(.footnote.weight(.medium))
@@ -354,37 +344,6 @@ struct SessionView: View {
                 .transition(.opacity)
                 .allowsHitTesting(false)
         }
-    }
-
-    /// Windows remembers the desktop size it last used and scales it into the picture. Only
-    /// Windows can change that, so say where.
-    private var sizeHint: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Windows is set to a smaller desktop")
-                    .font(.footnote.weight(.semibold))
-                Text("Windows is using its built-in display driver and kept a previous desktop size. Change it in Settings › System › Display › Display resolution › \(vm.guestSize.width > 0 ? "\(Int(vm.guestSize.width)) × \(Int(vm.guestSize.height))" : "the recommended size"). Touch stays lined up meanwhile.")
-                    .font(.caption)
-                    .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { hideSizeHint = true }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 440)
-        .glass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func show(_ text: String) {

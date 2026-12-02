@@ -156,7 +156,7 @@ _Static_assert(sizeof rndis_config_desc == 75, "RNDIS configuration descriptor l
 /* Microsoft OS 1.0 extended compatible ID: bind interface 0 to the inbox RNDIS driver. */
 static const uint8_t rndis_compat_id_desc[40] = {
     40, 0, 0, 0, 0x00, 0x01, 0x04, 0x00, 1, 0, 0, 0, 0, 0, 0, 0,
-    0, 1, 'R', 'N', 'D', 'I', 'S', 0, 0, 0,
+    0, 0, 'R', 'N', 'D', 'I', 'S', 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0,
 };
