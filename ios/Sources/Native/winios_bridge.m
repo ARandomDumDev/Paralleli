@@ -279,6 +279,24 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     return d;
 }
 
+- (BOOL)networkBackendReady {
+    return _vmRunning && hv_winvm_network_stats(NULL, NULL);
+}
+
+- (uint64_t)networkGuestTxFrames {
+    if (!_vmRunning) return 0;
+    uint64_t tx = 0;
+    hv_winvm_network_stats(&tx, NULL);
+    return tx;
+}
+
+- (uint64_t)networkGuestRxFrames {
+    if (!_vmRunning) return 0;
+    uint64_t rx = 0;
+    hv_winvm_network_stats(NULL, &rx);
+    return rx;
+}
+
 - (NSString *)documentsPath {
     return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject ?: NSTemporaryDirectory();
 }
@@ -631,10 +649,13 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 
     int kbdReady = 0, tabReady = 0;
     uint64_t usbDelivered = 0;
+    uint64_t networkTx = 0, networkRx = 0;
+    int networkReady = 0;
     uint64_t jitUsedBytes = 0, jitCapBytes = 0, jitFullFlushes = 0, wfiTicks = 0;
     double wfiIdlePct = _lastWfiIdlePct;
     if (running) {
         hv_winvm_usb_stats(&kbdReady, &tabReady, &usbDelivered);
+        networkReady = hv_winvm_network_stats(&networkTx, &networkRx);
         hv_winvm_engine_stats(&jitUsedBytes, &jitCapBytes, &jitFullFlushes, &wfiTicks);
         uint64_t nowMach = mach_absolute_time();
         if (_lastMachTicks > 0 && nowMach > _lastMachTicks && wfiTicks >= _lastWfiTicks && _configuredCPUs > 0) {
@@ -674,6 +695,9 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         @"usb_kbd_ready: %d\n"
         @"usb_tab_ready: %d\n"
         @"usb_delivered: %llu\n"
+        @"network_backend_ready: %d\n"
+        @"network_guest_tx_frames: %llu\n"
+        @"network_guest_rx_frames: %llu\n"
         @"share_up: %d\n"
         @"oauth_safari: %d\n"
         @"hinge_status: %ld\n"
@@ -696,6 +720,9 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         kbdReady,
         tabReady,
         usbDelivered,
+        networkReady,
+        networkTx,
+        networkRx,
         running ? hv_winvm_share_up() : 0,
         hv_share_url_handler_enabled(),
         (long)hingeStatus,

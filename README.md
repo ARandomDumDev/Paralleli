@@ -7,8 +7,8 @@ Paralleli continues an open-source iOS virtualization project whose earlier rele
 [WindowsiOS](https://github.com/ammaarreshi/WindowsiOS) by Ammaar Reshi. The engine is the same:
 its own ARM64-to-ARM64 JIT with a software MMU and a virtual board that Windows boots on (UEFI,
 ACPI, NVMe, xHCI, USB RNDIS networking, HD Audio). No QEMU, no hypervisor. Paralleli adds faster
-performance, and Windows can use the device’s Wi-Fi or cellular connection through a virtual
-Ethernet adapter.
+performance. Networking uses an experimental virtual Ethernet adapter and user-mode NAT; Windows
+internet access has not been verified.
 
 > Paralleli does not include Windows. You bring a Windows 11 ARM64 disk image that you made from
 > your own copy. Windows is a trademark of Microsoft; this project is not affiliated with or endorsed
@@ -16,7 +16,7 @@ Ethernet adapter.
 
 ## Highlights
 - Faster speed
-- Internet through the device’s Wi-Fi or cellular connection (Windows sees virtual Ethernet)
+- Experimental virtual Ethernet and user-mode NAT (internet access unverified)
 - More accurate About screen
 - The session layout adapts to the available window size; wide landscape windows get a separate
   control rail, while phones keep the edge controls.
@@ -102,11 +102,10 @@ which a trimmed-down image may have turned off.
 
 ### Network driver
 
-Paralleli presents a USB RNDIS Ethernet adapter and advertises Microsoft's compatible ID for
-Windows' inbox RNDIS driver. No guest-tools ISO or manual driver install should be needed. The
-adapter is intended to share the device's active Wi-Fi or cellular connection; Windows does not
-scan for or select the device's Wi-Fi network. Windows sees virtual Ethernet, not a Wi-Fi adapter;
-iOS automatically routes the shared connection over its active Wi-Fi, cellular, or wired link.
+Paralleli presents a USB RNDIS Ethernet adapter and advertises Microsoft's compatible ID for the
+Windows RNDIS driver. Traffic is routed through libslirp user-mode NAT. Windows sees virtual
+Ethernet, not a Wi-Fi adapter. End-to-end Windows driver binding and internet connectivity have
+not been verified; the Network section in Settings reports frame counters to help diagnose traffic.
 
 ### The display driver
 

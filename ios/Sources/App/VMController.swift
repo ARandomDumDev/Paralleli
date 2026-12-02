@@ -35,6 +35,9 @@ final class VMController: ObservableObject {
     @Published private(set) var fps = 0
     @Published private(set) var idlePercent = 0.0
     @Published private(set) var thermalLimited = false
+    @Published private(set) var networkBackendReady = false
+    @Published private(set) var networkGuestTxFrames: UInt64 = 0
+    @Published private(set) var networkGuestRxFrames: UInt64 = 0
     @Published private(set) var importing = false
     @Published private(set) var importProgress = 0.0
     @Published var importError: String?
@@ -237,6 +240,9 @@ final class VMController: ObservableObject {
     private func sync() {
         jitLive = bridge.isJITLive
         jitStatus = bridge.jitStatusText
+        networkBackendReady = bridge.networkBackendReady
+        networkGuestTxFrames = bridge.networkGuestTxFrames
+        networkGuestRxFrames = bridge.networkGuestRxFrames
         hasFirmware = bridge.hasFirmware
         bundledFirmware = bridge.usesBundledFirmware
         hasDisk = bridge.hasDiskImage
@@ -271,6 +277,12 @@ final class VMController: ObservableObject {
         fps = Int(frames >= lastFrames ? frames - lastFrames : 0)
         lastFrames = frames
         idlePercent = bridge.guestIdlePercent
+        let networkReady = bridge.networkBackendReady
+        let networkTx = bridge.networkGuestTxFrames
+        let networkRx = bridge.networkGuestRxFrames
+        if networkBackendReady != networkReady { networkBackendReady = networkReady }
+        if networkGuestTxFrames != networkTx { networkGuestTxFrames = networkTx }
+        if networkGuestRxFrames != networkRx { networkGuestRxFrames = networkRx }
         let rect = bridge.desktopRect
         if rect != desktopRect { desktopRect = rect }
         let w = bridge.framebufferWidth, h = bridge.framebufferHeight
