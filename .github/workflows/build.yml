@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: self-hosted
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
