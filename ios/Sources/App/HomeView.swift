@@ -56,11 +56,11 @@ struct HomeView: View {
             ParallelMark(size: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text("PARALLELI")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .tracking(2.2)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(1.6)
                     .foregroundStyle(.white)
                 Text("MOBILE VIRTUALIZATION")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(.system(size: 9, weight: .medium))
                     .tracking(1.1)
                     .foregroundStyle(Palette.secondaryText)
             }
@@ -84,20 +84,20 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 Rectangle().fill(Palette.accent).frame(width: 16, height: 2)
                 Text("MACHINE / 01")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .tracking(1.5)
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.2)
                     .foregroundStyle(Palette.accent)
             }
             HStack(alignment: .bottom, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Windows 11")
-                        .font(.system(size: 38, weight: .regular, design: .serif))
+                        .font(.system(size: 36, weight: .semibold))
                         .foregroundStyle(Color.white)
                         .minimumScaleFactor(0.75)
                         .lineLimit(1)
                     Text("ARM64  ·  PERSONAL MACHINE")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .tracking(1.1)
+                        .font(.system(size: 10, weight: .medium))
+                        .tracking(0.7)
                         .foregroundStyle(Palette.secondaryText)
                 }
                 Spacer(minLength: 0)
@@ -106,8 +106,8 @@ struct HomeView: View {
                         .fill(vm.canStart && (vm.jitLive || vm.isSimulator) ? Palette.ready : Palette.accent)
                         .frame(width: 7, height: 7)
                     Text(machineState)
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .tracking(0.5)
+                        .font(.system(size: 9, weight: .semibold))
+                        .tracking(0.35)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -124,12 +124,12 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
                 Text("BOOT DISK")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(1.4)
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.1)
                     .foregroundStyle(Palette.secondaryText)
                 Spacer()
                 Text("IMG  /  HVSPARSE")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(.system(size: 9, weight: .medium))
                     .tracking(0.5)
                     .foregroundStyle(Palette.secondaryText.opacity(0.8))
             }
@@ -152,7 +152,7 @@ struct HomeView: View {
                 }
                 Spacer(minLength: 4)
                 Button(vm.hasDisk ? "REPLACE" : "ADD FILE") { showImporter = true }
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10, weight: .bold))
                     .tracking(0.4)
                     .foregroundStyle(Palette.accent)
                     .padding(.vertical, 9)
@@ -174,8 +174,8 @@ struct HomeView: View {
     private var systemCheck: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("SYSTEM CHECK")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(1.4)
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(1.1)
                 .foregroundStyle(Palette.secondaryText)
                 .padding(.bottom, 8)
             checkRow("Firmware", detail: vm.hasFirmware ? (vm.bundledFirmware ? "Included with Paralleli" : "Custom firmware") : "Required",
@@ -242,7 +242,7 @@ struct HomeView: View {
                         Text("Unpacking disk").font(.system(size: 14, weight: .medium))
                         Spacer()
                         Text("\(Int(vm.unpackProgress * 100))%")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Palette.accent)
                     }
                     ProgressView(value: vm.unpackProgress).tint(Palette.accent)
@@ -290,8 +290,8 @@ struct HomeView: View {
                     Text("DISK IMAGE GUIDE")
                     Image(systemName: "arrow.up.right")
                 }
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
                 .foregroundStyle(Palette.accent)
             }
             .buttonStyle(.plain)
@@ -310,19 +310,37 @@ private struct ParallelMark: View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
                 .fill(Palette.card)
-            HStack(alignment: .center, spacing: size * 0.11) {
-                Capsule().fill(Palette.ready).frame(width: size * 0.13, height: size * 0.48)
-                Capsule().fill(Palette.ready).frame(width: size * 0.13, height: size * 0.64)
-                RoundedRectangle(cornerRadius: size * 0.07, style: .continuous)
-                    .fill(Palette.accent)
-                    .frame(width: size * 0.17, height: size * 0.17)
+            Circle()
+                .fill(Palette.accent.opacity(0.9))
+                .frame(width: size * 0.14, height: size * 0.14)
+                .offset(x: size * 0.22, y: -size * 0.2)
+            VStack(spacing: size * 0.035) {
+                ForEach(0..<3) { index in
+                    WaveLine()
+                        .stroke(index == 2 ? Palette.ready : Palette.accent,
+                                style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round))
+                        .frame(height: size * 0.18)
+                        .opacity(1 - Double(index) * 0.14)
+                }
             }
-            .offset(x: size * 0.015)
+            .padding(.horizontal, size * 0.18)
+            .offset(y: size * 0.08)
         }
         .frame(width: size, height: size)
         .overlay(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
             .stroke(Palette.hairline, lineWidth: 1))
         .accessibilityHidden(true)
+    }
+}
+
+private struct WaveLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addCurve(to: CGPoint(x: rect.maxX, y: rect.midY),
+                      control1: CGPoint(x: rect.width * 0.32, y: rect.maxY),
+                      control2: CGPoint(x: rect.width * 0.68, y: rect.minY))
+        return path
     }
 }
 

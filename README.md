@@ -102,9 +102,10 @@ which a trimmed-down image may have turned off.
 
 ### Network driver
 
-Paralleli presents a USB RNDIS Ethernet adapter, which uses Windows' inbox USB networking driver.
-No guest-tools ISO or manual driver install is needed. The device's connected network is shared
-automatically; Windows does not scan for or select the device's Wi-Fi network.
+Paralleli presents a USB RNDIS Ethernet adapter and advertises Microsoft's compatible ID for
+Windows' inbox RNDIS driver. No guest-tools ISO or manual driver install should be needed. The
+adapter is intended to share the device's active Wi-Fi or cellular connection; Windows does not
+scan for or select the device's Wi-Fi network.
 
 ### The display driver
 

@@ -131,28 +131,36 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
-/* Composite CDC/RNDIS device, using Windows' inbox USB RNDIS transport and miniport. */
+/* Composite CDC/RNDIS function; the Microsoft OS compat ID selects Windows' inbox RNDIS driver. */
 static const uint8_t rndis_device_desc[18] = {
-    18, 1, 0x00, 0x02, 0xe0, 0x01, 0x03, 64,
+    18, 1, 0x00, 0x02, 0xef, 0x02, 0x01, 64,
     0x25, 0x05, 0xa2, 0xa4,
     0x00, 0x01, 1, 2, 3, 1,
 };
 
 static const uint8_t rndis_config_desc[] = {
-    9, 2, 84, 0, 2, 1, 0, 0x80, 50,
-    8, 0x0b, 0, 2, 0x02, 0x02, 0x01, 0,
+    9, 2, 75, 0, 2, 1, 0, 0x80, 50,
+    8, 0x0b, 0, 2, 0x02, 0x06, 0x00, 0,
     9, 4, 0, 0, 1, 0x02, 0x02, 0xff, 0,
     5, 0x24, 0x00, 0x10, 0x01,
     5, 0x24, 0x01, 0x00, 1,
     4, 0x24, 0x02, 0x00,
     5, 0x24, 0x06, 0, 1,
-    7, 5, 0x83, 3, 8, 0, 0x10,
-    9, 4, 1, 0, 0, 0x0a, 0, 0, 0,
-    9, 4, 1, 1, 2, 0x0a, 0, 0, 0,
+    7, 5, 0x83, 3, 8, 0, 9,
+    9, 4, 1, 0, 2, 0x0a, 0, 0, 0,
     7, 5, 0x04, 2, 0x00, 0x02, 0,
     7, 5, 0x84, 2, 0x00, 0x02, 0,
 };
-_Static_assert(sizeof rndis_config_desc == 84, "RNDIS configuration descriptor length");
+_Static_assert(sizeof rndis_config_desc == 75, "RNDIS configuration descriptor length");
+
+/* Microsoft OS 1.0 extended compatible ID: bind interface 0 to the inbox RNDIS driver. */
+static const uint8_t rndis_compat_id_desc[40] = {
+    40, 0, 0, 0, 0x00, 0x01, 0x04, 0x00, 1, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 'R', 'N', 'D', 'I', 'S', 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+};
+_Static_assert(sizeof rndis_compat_id_desc == 40, "RNDIS compatible ID descriptor length");
 
 static const char *const strings[] = {
     NULL,
@@ -716,6 +724,11 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
             if (idx == 0) {
                 tmp[0] = 4, tmp[1] = 3, tmp[2] = 0x09, tmp[3] = 0x04;
                 src = tmp, len = 4;
+            } else if (is_rndis && idx == 0xee) {
+                static const uint8_t os_string[] = {
+                    18, 3, 'M', 0, 'S', 0, 'F', 0, 'T', 0, '1', 0, '0', 0, '0', 0, 0x20, 0,
+                };
+                src = os_string, len = sizeof os_string;
             } else if (idx < device_string_count) {
                 const char *s = device_strings[idx];
                 int n = (int)strlen(s);
@@ -732,6 +745,9 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     } else if ((type == 0x80 || type == 0x81 || type == 0x82) && req == 0) { /* GET_STATUS */
         tmp[0] = 0, tmp[1] = 0;
         src = tmp, len = 2;
+    } else if (is_rndis && type == 0xc0 && req == 0x20 &&
+               value == 0 && (uint16_t)(setup[4] | setup[5] << 8) == 4) {
+        src = rndis_compat_id_desc, len = sizeof rndis_compat_id_desc;
     } else if (type == 0x80 && req == 8) { /* GET_CONFIGURATION */
         tmp[0] = (uint8_t)sl->configured;
         src = tmp, len = 1;
@@ -754,8 +770,8 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         return len;
     } else if (type == 0x81 && req == 10) { /* GET_INTERFACE */
         uint8_t interface = setup[4];
-        if (is_rndis && interface < 2) tmp[0] = sl->interface_alt[interface];
-        else tmp[0] = 0;
+        if (is_rndis && interface >= 2) return -1;
+        tmp[0] = is_rndis ? sl->interface_alt[interface] : 0;
         src = tmp, len = 1;
     } else if (type == 0xa1 && req == 1) { /* GET_REPORT */
         if (is_tab) src = x->tab_state, len = 6;
@@ -772,11 +788,13 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     } else if (type == 0x21 && req == 0x0b) { /* SET_PROTOCOL */
         sl->protocol = (uint8_t)(value & 1);
         return 0;
-    } else if ((type == 0x01 && req == 11) || (type & 0x60) == 0x20 ||
+    } else if (type == 0x01 && req == 11) { /* SET_INTERFACE */
+        if (is_rndis && (setup[4] >= 2 || setup[5] != 0 || value != 0)) return -1;
+        if (is_rndis) sl->interface_alt[setup[4]] = 0;
+        return 0;
+    } else if ((type & 0x60) == 0x20 ||
                (type == 0x00 && (req == 1 || req == 3)) ||
                (type == 0x02 && (req == 1 || req == 3))) {
-        if (is_rndis && type == 0x01 && req == 11 && setup[4] < 2)
-            sl->interface_alt[setup[4]] = (uint8_t)value;
         return 0;
     } else {
         return -1;

@@ -9,7 +9,7 @@
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
    - Port 3: USB RNDIS network adapter
-   Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
+   Windows can use its inbox RNDIS driver for the network adapter. */
 #define HV_XHCI_SLOTS 8
 #define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
