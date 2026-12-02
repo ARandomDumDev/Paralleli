@@ -41,7 +41,7 @@ source = {
                 "Needs JIT (StikDebug) and an 8 GB device for comfortable use."
             ),
             "iconURL": f"{raw}/ios/Sources/Assets.xcassets/AppIcon.appiconset/icon.png",
-            "tintColor": "#ADD18C",
+            "tintColor": "#54C2E8",
             "category": "utilities",
             "versions": [
                 {

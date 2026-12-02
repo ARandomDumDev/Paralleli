@@ -84,12 +84,12 @@ struct SettingsView: View {
 
     private var network: some View {
         Section {
-            Label("Ethernet is ready when Windows starts", systemImage: "network")
+            Label("USB Ethernet adapter (RNDIS)", systemImage: "network")
                 .foregroundStyle(Palette.accent)
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows uses its built-in USB Remote NDIS driver for a virtual Ethernet adapter. Paralleli shares the device’s current internet connection automatically; Windows does not need the device’s Wi-Fi name or a guest-tools download.")
+            Text("Paralleli advertises Microsoft’s compatible ID for Windows’ inbox RNDIS driver. The adapter is intended to share the device’s active Wi-Fi or cellular connection; Windows does not join that Wi-Fi network.")
         }
     }
 

@@ -2,12 +2,12 @@
 import SwiftUI
 
 enum Palette {
-    static let background = Color(red: 0.055, green: 0.071, blue: 0.067)
-    static let card = Color(red: 0.098, green: 0.122, blue: 0.114)
-    static let hairline = Color(red: 0.22, green: 0.27, blue: 0.24)
-    static let accent = Color(red: 0.91, green: 0.62, blue: 0.34)
-    static let ready = Color(red: 0.68, green: 0.82, blue: 0.55)
-    static let secondaryText = Color(red: 0.62, green: 0.67, blue: 0.63)
+    static let background = Color(red: 0.025, green: 0.055, blue: 0.095)
+    static let card = Color(red: 0.055, green: 0.105, blue: 0.16)
+    static let hairline = Color(red: 0.15, green: 0.25, blue: 0.34)
+    static let accent = Color(red: 0.33, green: 0.76, blue: 0.91)
+    static let ready = Color(red: 0.35, green: 0.82, blue: 0.78)
+    static let secondaryText = Color(red: 0.58, green: 0.69, blue: 0.78)
 }
 
 extension View {
