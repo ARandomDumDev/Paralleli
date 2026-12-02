@@ -117,12 +117,9 @@ struct SessionView: View {
         let margin = max(frame.minX, 0)
         let columnWidth: CGFloat = 44
         let floating = margin < columnWidth && !hasControlRail
-        let columnX: CGFloat
-        if margin >= columnWidth {
-            columnX = cameraOnLeft ? full.width - margin / 2 : margin / 2
-        } else {
-            columnX = cameraOnLeft ? full.width - columnWidth / 2 - 10 : columnWidth / 2 + 10
-        }
+        let columnX = margin >= columnWidth
+            ? (cameraOnLeft ? full.width - margin / 2 : margin / 2)
+            : (cameraOnLeft ? full.width - columnWidth / 2 - 10 : columnWidth / 2 + 10)
 
         screen
             .frame(width: frame.width, height: frame.height)
