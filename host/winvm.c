@@ -274,6 +274,14 @@ void hv_winvm_flush_disks(void) {
     if (disk0.fd >= 0) hv_disk_sync(&disk0);
 }
 
+int hv_winvm_network_stats(uint64_t *guest_tx_frames, uint64_t *guest_rx_frames) {
+    if (guest_tx_frames) *guest_tx_frames = 0;
+    if (guest_rx_frames) *guest_rx_frames = 0;
+    if (!net_on) return 0;
+    hv_net_stats(guest_tx_frames, guest_rx_frames);
+    return 1;
+}
+
 int hv_winvm_run_cpu0(void) {
     prepare_cpu_thread();
     for (;;) {

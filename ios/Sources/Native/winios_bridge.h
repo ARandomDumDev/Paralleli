@@ -29,6 +29,9 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, readonly) BOOL usbKeyboardReady;
 @property (nonatomic, readonly) BOOL usbTabletReady;
 @property (nonatomic, readonly) uint64_t usbEventsDelivered;
+@property (nonatomic, readonly) BOOL networkBackendReady;
+@property (nonatomic, readonly) uint64_t networkGuestTxFrames;
+@property (nonatomic, readonly) uint64_t networkGuestRxFrames;
 @property (nonatomic, assign) BOOL useSafariForGuestLinks;
 
 /* Machine settings. Set before -prepareAndStartWithLayer:; they are read when the VM is created. */

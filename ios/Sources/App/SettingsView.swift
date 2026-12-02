@@ -84,12 +84,16 @@ struct SettingsView: View {
 
     private var network: some View {
         Section {
-            Label("Windows network: virtual Ethernet", systemImage: "network")
+            LabeledContent("Network backend", value: vm.networkBackendReady ? "RNDIS / SLIRP started" : "Not started")
                 .foregroundStyle(Palette.accent)
+            if running {
+                LabeledContent("Guest → NAT", value: "\(vm.networkGuestTxFrames) frames")
+                LabeledContent("NAT → guest", value: "\(vm.networkGuestRxFrames) frames")
+            }
         } header: {
             Text("Network")
         } footer: {
-            Text("Windows sees a virtual Ethernet adapter and Paralleli shares the device’s active Wi-Fi, cellular, or wired connection. iOS chooses the active host connection automatically. This does not create a Wi-Fi adapter inside Windows; the USB device advertises the RNDIS ID used to select Microsoft’s inbox driver.")
+            Text("Paralleli provides an experimental USB RNDIS adapter and SLIRP NAT. Guest → NAT counts frames queued for SLIRP; NAT → guest counts frames queued for the virtual adapter. Neither proves DHCP, DNS, or internet access. Windows is expected to use its inbox RNDIS driver, but driver binding is unverified. This is virtual Ethernet, not guest Wi-Fi.")
         }
     }
 
@@ -123,8 +127,11 @@ struct SettingsView: View {
 
     private var about: some View {
         Section {
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")
             LabeledContent("JIT", value: vm.jitStatus)
+            LabeledContent("Engine", value: "ARM64 JIT · software MMU")
+            LabeledContent("Guest", value: "User-supplied Windows 11 ARM64")
+            LabeledContent("Networking", value: "Experimental RNDIS · SLIRP NAT")
             NavigationLink("Licences") { LicencesView() }
         } header: {
             Text("About")

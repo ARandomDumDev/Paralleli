@@ -609,14 +609,16 @@ static void rndis_command(HvXhci *x) {
         put_le32(response, 0x80000002);
         put_le32(response + 8, request_id);
         put_le32(response + 12, 0);
-        put_le32(response + 16, 1); /* connectionless */
-        put_le32(response + 20, 0); /* 802.3 */
-        put_le32(response + 24, 1);
-        put_le32(response + 28, 65550);
-        put_le32(response + 32, 0);
-        put_le32(response + 36, 0);
-        put_le32(response + 40, 0);
-        len = 44;
+        put_le32(response + 16, 1); /* MajorVersion */
+        put_le32(response + 20, 0); /* MinorVersion */
+        put_le32(response + 24, 1); /* Connectionless */
+        put_le32(response + 28, 0); /* 802.3 */
+        put_le32(response + 32, 1); /* MaxPacketsPerTransfer */
+        put_le32(response + 36, 65550); /* MaxTransferSize */
+        put_le32(response + 40, 0); /* PacketAlignmentFactor */
+        put_le32(response + 44, 0); /* AFListOffset */
+        put_le32(response + 48, 0); /* AFListSize */
+        len = 52;
         break;
     case 4: { /* QUERY_MSG */
         if (x->rndis_command_len < 28) break;

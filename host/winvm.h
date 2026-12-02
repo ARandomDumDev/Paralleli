@@ -34,6 +34,7 @@ int hv_winvm_run_cpu0(void);
 void hv_winvm_stop(void);
 void hv_winvm_power_button(void);
 void hv_winvm_flush_disks(void);
+int hv_winvm_network_stats(uint64_t *guest_tx_frames, uint64_t *guest_rx_frames);
 
 /* Display & screenshot hooks (any thread) */
 void hv_winvm_set_display_layer(void *ca_metal_layer);

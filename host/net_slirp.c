@@ -16,6 +16,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <libslirp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,7 +56,8 @@ static int wake_pipe[2];
 static Timer timers[MAX_TIMERS];
 static struct pollfd pfds[MAX_POLL];
 static int npfd;
-uint64_t hv_net_tx_frames, hv_net_rx_frames;
+static _Atomic uint64_t guest_tx_frames;
+static _Atomic uint64_t guest_rx_frames;
 
 static char share_socket[256];
 
@@ -374,9 +376,9 @@ static void *net_thread(void *unused) {
 /* CPU thread: the guest sent a frame. */
 static void transmit(void *opaque, const uint8_t *frame, uint32_t len) {
     (void)opaque;
-    hv_net_tx_frames++;
     log_frame("tx", frame, len);
     if (push(&to_host, frame, len)) {
+        atomic_fetch_add_explicit(&guest_tx_frames, 1, memory_order_relaxed);
         char c = 0;
         (void)!write(wake_pipe[1], &c, 1);
     }
@@ -391,12 +393,17 @@ void hv_net_poll(void) {
         pthread_mutex_unlock(&to_guest.mu);
         if (!f.data) return;
         if (!hv_xhci_network_receive(usb, f.data, f.len)) return;
-        hv_net_rx_frames++;
+        atomic_fetch_add_explicit(&guest_rx_frames, 1, memory_order_relaxed);
         pthread_mutex_lock(&to_guest.mu);
         to_guest.head++;
         pthread_mutex_unlock(&to_guest.mu);
         free(f.data);
     }
+}
+
+void hv_net_stats(uint64_t *tx, uint64_t *rx) {
+    if (tx) *tx = atomic_load_explicit(&guest_tx_frames, memory_order_relaxed);
+    if (rx) *rx = atomic_load_explicit(&guest_rx_frames, memory_order_relaxed);
 }
 
 int hv_net_attach(HvMachine *m, HvXhci *x) {
