@@ -146,8 +146,11 @@ static const uint8_t rndis_device_desc[18] = {
     0x00, 0x01, 1, 2, 3, 1,
 };
 
+/* Data interface alt 0 has no endpoints. Windows' inbox driver selects alt 1 before it submits
+   bulk URBs. Advertising the endpoints on alt 0 and then reporting alt 1 makes the hub driver
+   drop those pipes; the miniport then bugchecks while the boot logo is still the last frame. */
 static const uint8_t rndis_config_desc[] = {
-    9, 2, 75, 0, 2, 1, 0, 0x80, 50,
+    9, 2, 84, 0, 2, 1, 0, 0x80, 50,
     8, 0x0b, 0, 2, 0xe0, 0x01, 0x03, 0,
     9, 4, 0, 0, 1, 0xe0, 0x01, 0x03, 0,
     5, 0x24, 0x00, 0x10, 0x01,
@@ -155,11 +158,12 @@ static const uint8_t rndis_config_desc[] = {
     4, 0x24, 0x02, 0x00,
     5, 0x24, 0x06, 0, 1,
     7, 5, 0x83, 3, 8, 0, 9,
-    9, 4, 1, 0, 2, 0x0a, 0, 0, 0,
+    9, 4, 1, 0, 0, 0x0a, 0, 0, 0,
+    9, 4, 1, 1, 2, 0x0a, 0, 0, 0,
     7, 5, 0x04, 2, 0x00, 0x02, 0,
     7, 5, 0x84, 2, 0x00, 0x02, 0,
 };
-_Static_assert(sizeof rndis_config_desc == 75, "RNDIS configuration descriptor length");
+_Static_assert(sizeof rndis_config_desc == 84, "RNDIS configuration descriptor length");
 
 /* Microsoft OS 1.0 extended compatible ID: bind interface 0 to the inbox RNDIS driver. */
 static const uint8_t rndis_compat_id_desc[40] = {
@@ -453,10 +457,25 @@ static void load_segment(HvXhci *x, struct HvXhciIntr *it) {
     it->index = 0;
 }
 
-static void event_to(HvXhci *x, int target, uint64_t param, uint32_t status, uint32_t control) {
+/* One slot stays empty so a full ring is not indistinguishable from an empty one.
+   Overwriting an event the guest has not consumed bugchecks usbxhci. */
+static int event_ring_full(const struct HvXhciIntr *it) {
+    if (!it->seg_size || !it->erdp) return 0;
+    uint64_t erdp = it->erdp & ~0xfull;
+    uint64_t next;
+    if (it->index + 1 < it->seg_size)
+        next = it->seg_base + 16ull * (it->index + 1);
+    else if (it->erstsz == 1)
+        next = it->seg_base;
+    else
+        return 0;
+    return next == erdp;
+}
+
+static int event_to(HvXhci *x, int target, uint64_t param, uint32_t status, uint32_t control) {
     int t = target >= 0 && target < HV_XHCI_INTRS ? target : 0;
     struct HvXhciIntr *it = &x->intr[t];
-    if (!it->erstsz || !it->seg_size) return;
+    if (!it->erstsz || !it->seg_size || event_ring_full(it)) return -1;
     uint32_t trb[4] = {(uint32_t)param, (uint32_t)(param >> 32), status, (control & ~1u) | (uint32_t)it->pcs};
     wr(x, it->seg_base + 16ull * it->index, trb, 16);
     if (++it->index == it->seg_size) {
@@ -478,6 +497,7 @@ static void event_to(HvXhci *x, int target, uint64_t param, uint32_t status, uin
         it->iman |= 1u;
         update_irq(x);
     }
+    return 0;
 }
 
 static void event(HvXhci *x, uint64_t param, uint32_t status, uint32_t control) {
@@ -851,9 +871,14 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         return 0;
     } else if (type == 0x01 && req == 11) { /* SET_INTERFACE */
         if (is_rndis) {
-            if (setup[4] >= 2) return -1;
-            /* Inbox RNDIS uses alt 0. Accept alt 1 too: stalling it stops the data path. */
-            sl->interface_alt[setup[4]] = (uint8_t)value;
+            uint8_t iface = setup[4];
+            if (iface >= 2 || value > 1 || (iface == 0 && value != 0)) return -1;
+            sl->interface_alt[iface] = (uint8_t)value;
+            /* Alt 0 has no bulk pipes. Do not complete a TD the driver just dropped. */
+            if (iface == 1 && value == 0) {
+                sl->ep_running[8] = 0;
+                sl->ep_running[9] = 0;
+            }
             return 0;
         }
         return 0;
@@ -1134,7 +1159,12 @@ static void rndis_finish_out(HvXhci *x) {
     else x->rndis_out_len = 0;
 }
 
+static int rndis_data_up(const HvXhci *x, int slot) {
+    return x->slots[slot].interface_alt[1] == 1;
+}
+
 static void run_rndis_out(HvXhci *x, int slot) {
+    if (!rndis_data_up(x, slot)) return;
     HvXhciRing *r = &x->slots[slot].ep[8];
     /* One URB. Do not read a chain until it is closed, or a later Event Data TRB completes with a short EDTLA. */
     if (rndis_td_room(x, r) < 0) return;
@@ -1177,9 +1207,10 @@ static void run_rndis_out(HvXhci *x, int slot) {
         ring_advance(r);
         int overflow = n < want;
         if (overflow) {
+            /* Stall, do not complete with TRB Error: usbxhci bugchecks on that. */
             x->rndis_out_len = 0;
-            if (ioc) transfer_event(x, at, CC_TRB_ERROR, want - n, slot, 8);
-            if (ch) rndis_fail_td(x, r, slot, 8, CC_TRB_ERROR);
+            if (ioc) transfer_event(x, at, CC_STALL, want - n, slot, 8);
+            if (ch) rndis_fail_td(x, r, slot, 8, CC_STALL);
             return;
         }
         if (!ch) {
@@ -1192,7 +1223,7 @@ static void run_rndis_out(HvXhci *x, int slot) {
 }
 
 static void run_rndis_in(HvXhci *x, int slot) {
-    if (!x->rndis_packet_filter) return; /* hold frames until the miniport opens the data path */
+    if (!rndis_data_up(x, slot) || !x->rndis_packet_filter) return;
     HvXhciRing *r = &x->slots[slot].ep[9];
     uint8_t packet[2048];
     for (int ntd = 0; ntd < 16; ntd++) {
@@ -1223,9 +1254,9 @@ static void run_rndis_in(HvXhci *x, int slot) {
         }
         pthread_mutex_unlock(&x->mu);
         if (too_small) {
-            rndis_fail_td(x, r, slot, 9, CC_TRB_ERROR);
+            /* Leave the TD and the frame. A TRB Error here bugchecks the miniport during boot. */
             if (xlog()) fprintf(stderr, "xhci: RNDIS RX buffer %d too small\n", room);
-            continue;
+            return;
         }
         if (!frame) return;
 
@@ -1293,7 +1324,10 @@ static void run_rndis_in(HvXhci *x, int slot) {
                 finished = 1;
             }
         }
-        if (!finished) rndis_fail_td(x, r, slot, 9, CC_TRB_ERROR);
+        if (!finished) {
+            rndis_fail_td(x, r, slot, 9, CC_STALL);
+            if (xlog()) fprintf(stderr, "xhci: RNDIS RX TD stalled\n");
+        }
         pthread_mutex_lock(&x->mu);
         if (x->net_rx_head != x->net_rx_tail && x->net_rx[x->net_rx_head % HV_XHCI_NET_QUEUE] == frame) {
             free(frame);
@@ -1597,7 +1631,10 @@ static void port_write(HvXhci *x, int p, uint32_t v) {
     if (v & PORT_PR) {
         s = (s & ~(0xfu << PORT_PLS_SHIFT)) | PORT_PED | PORT_PRC;
         x->portsc[p] = s;
-        if (p == 2) rndis_protocol_reset(x);
+        if (p == 2) {
+            rndis_protocol_reset(x);
+            if (x->rndis_slot) x->slots[x->rndis_slot].interface_alt[1] = 0;
+        }
         port_event(x, p);
         return;
     }

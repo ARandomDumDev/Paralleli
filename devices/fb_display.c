@@ -77,24 +77,59 @@ HvFbDisplay *hv_fb_display_create(HvMachine *m, HvFwCfg *fw_cfg) {
 int hv_fb_display_get_frame(HvFbDisplay *fb, const uint8_t **pixels, uint32_t *w, uint32_t *h, uint32_t *stride) {
     if (!fb) return -1;
     pthread_mutex_lock(&fb->mu);
+    const uint8_t *px = NULL;
     if (fb->scanout) {
-        *pixels = fb->scanout;
+        px = fb->scanout;
         *w = fb->scanout_w;
         *h = fb->scanout_h;
         *stride = fb->scanout_stride;
-        pthread_mutex_unlock(&fb->mu);
-        return 0;
+    } else if (fb->active && fb->fb_host && fb->width && fb->height) {
+        px = fb->fb_host;
+        *w = fb->width;
+        *h = fb->height;
+        *stride = fb->stride;
     }
-    if (!fb->active || !fb->fb_host || !fb->width || !fb->height) {
+    if (!px) {
         pthread_mutex_unlock(&fb->mu);
         return -1;
     }
-    *pixels = fb->fb_host;
-    *w = fb->width;
-    *h = fb->height;
-    *stride = fb->stride;
+    *pixels = px;
+    fb->published_prev = fb->published;
+    fb->published = px;
     pthread_mutex_unlock(&fb->mu);
     return 0;
+}
+
+int hv_fb_display_pixels_busy(HvFbDisplay *fb, const uint8_t *pixels) {
+    if (!fb || !pixels) return 0;
+    pthread_mutex_lock(&fb->mu);
+    int busy = pixels == fb->published || pixels == fb->published_prev || pixels == fb->scanout;
+    pthread_mutex_unlock(&fb->mu);
+    return busy;
+}
+
+int hv_fb_display_scanout_on(HvFbDisplay *fb) {
+    if (!fb) return 0;
+    pthread_mutex_lock(&fb->mu);
+    int on = fb->scanout != NULL;
+    pthread_mutex_unlock(&fb->mu);
+    return on;
+}
+
+void hv_fb_display_mark_dirty(HvFbDisplay *fb) {
+    if (!fb) return;
+    pthread_mutex_lock(&fb->mu);
+    fb->scanout_dirty = 1;
+    pthread_mutex_unlock(&fb->mu);
+}
+
+int hv_fb_display_take_dirty(HvFbDisplay *fb) {
+    if (!fb) return 0;
+    pthread_mutex_lock(&fb->mu);
+    int dirty = fb->scanout_dirty;
+    fb->scanout_dirty = 0;
+    pthread_mutex_unlock(&fb->mu);
+    return dirty;
 }
 
 void hv_fb_display_set_scanout(HvFbDisplay *fb, const uint8_t *pixels, uint32_t w, uint32_t h, uint32_t stride) {
@@ -105,6 +140,7 @@ void hv_fb_display_set_scanout(HvFbDisplay *fb, const uint8_t *pixels, uint32_t 
     fb->scanout_w = w;
     fb->scanout_h = h;
     fb->scanout_stride = stride;
+    if (fb->scanout) fb->scanout_dirty = 1;
     if (!fb->scanout) fb->cursor_on = 0; /* the pointer belongs to the adapter's picture */
     fb->cursor_gen++;
     pthread_mutex_unlock(&fb->mu);

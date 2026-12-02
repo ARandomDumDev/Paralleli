@@ -226,7 +226,9 @@ static void *kicker_thread(void *unused) {
     (void)unused;
     while (!atomic_load_explicit(&stop_requested, memory_order_relaxed)) {
 #if TARGET_OS_IPHONE
-        usleep(2500);
+        /* Input and network wake the guest themselves. This only moves a running
+           guest's device poll, so it does not have to steal a timeslice every 2.5 ms. */
+        usleep(8000);
 #else
         usleep(1000);
 #endif

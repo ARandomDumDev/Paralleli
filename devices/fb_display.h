@@ -31,6 +31,8 @@ typedef struct HvFbDisplay {
        boot framebuffer while its scanout is on (protected by mu). */
     const uint8_t *scanout;
     uint32_t scanout_w, scanout_h, scanout_stride;
+    const uint8_t *published, *published_prev; /* pointers a reader may still be copying */
+    int scanout_dirty;
 
     /* The adapter's pointer image, drawn over the picture by the presenter (protected by mu). */
     uint8_t cursor[HV_FB_CURSOR_SIZE * HV_FB_CURSOR_SIZE * 4]; /* BGRA, straight alpha */
@@ -46,6 +48,12 @@ typedef struct HvFbDisplay {
 HvFbDisplay *hv_fb_display_create(HvMachine *m, HvFwCfg *fw_cfg);
 /* Thread-safe snapshot of current scanout pointer and dimensions; returns 0 if active, -1 if not yet set. */
 int hv_fb_display_get_frame(HvFbDisplay *fb, const uint8_t **pixels, uint32_t *w, uint32_t *h, uint32_t *stride);
+/* 1 if a reader was handed `pixels` and has not necessarily finished with it. */
+int hv_fb_display_pixels_busy(HvFbDisplay *fb, const uint8_t *pixels);
+int hv_fb_display_scanout_on(HvFbDisplay *fb);
+void hv_fb_display_mark_dirty(HvFbDisplay *fb);
+/* 1 if the adapter picture changed since the last take. Clears the flag. */
+int hv_fb_display_take_dirty(HvFbDisplay *fb);
 
 /* Show `pixels` (BGRX, stride bytes per row) in place of the boot framebuffer, or go back to the
    boot framebuffer with pixels == NULL. The caller keeps the pixels alive while they are shown,

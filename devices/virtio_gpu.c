@@ -8,6 +8,7 @@
    once it is set, and a device reset hands the picture back. */
 #include "virtio_gpu.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -139,7 +140,26 @@ static void drop_backing(HvGpuResource *r) {
 /* Pixels that were on screen may still be read by the presenter for a moment (it works from a
    pointer it fetched at the start of its tick): free them a few releases later. */
 static void retire_pixels(HvVirtioGpu *g, uint8_t *pixels) {
+    if (!pixels) return;
+    /* The presenter may still be copying the pointer it fetched this tick. */
+    for (int n = 0; n < HV_GPU_RETIRED; n++) {
+        unsigned i = (g->retired_next + (unsigned)n) % HV_GPU_RETIRED;
+        uint8_t *old = g->retired[i];
+        if (!old || (g->fb && hv_fb_display_pixels_busy(g->fb, old))) continue;
+        free(old);
+        g->retired[i] = NULL;
+        break;
+    }
+    if (g->fb && hv_fb_display_pixels_busy(g->fb, pixels)) {
+        for (int i = 0; i < HV_GPU_RETIRED; i++) {
+            if (!g->retired[i]) {
+                g->retired[i] = pixels;
+                return;
+            }
+        }
+    }
     unsigned i = g->retired_next++ % HV_GPU_RETIRED;
+    if (g->retired[i] && g->fb && hv_fb_display_pixels_busy(g->fb, g->retired[i])) return;
     free(g->retired[i]);
     g->retired[i] = pixels;
 }
@@ -233,6 +253,7 @@ static uint32_t cmd_transfer(HvVirtioGpu *g, const uint8_t *c) {
     uint32_t stride = r->w * 4;
     for (uint32_t row = 0; row < h; row++)
         backing_read(g, r, off + (uint64_t)stride * row, r->pixels + (size_t)(y + row) * stride + (size_t)x * 4, w * 4);
+    if (g->scanout_res == r->id) hv_fb_display_mark_dirty(g->fb);
     return RESP_OK_NODATA;
 }
 
@@ -247,11 +268,12 @@ static uint32_t cmd_set_scanout(HvVirtioGpu *g, const uint8_t *c) {
     if (!r) return RESP_ERR_INVALID_RESOURCE_ID;
     g->scanout_res = id;
     hv_fb_display_set_scanout(g->fb, r->pixels, r->w, r->h, r->w * 4);
+    hv_fb_display_mark_dirty(g->fb);
     return RESP_OK_NODATA;
 }
 
 static void control(HvVirtioGpu *g, HvVirtqElem *e) {
-    static uint8_t c[64];
+    uint8_t c[64];
     uint8_t resp[HDR + 8 + 1024];
     memset(c, 0, sizeof c);
     memset(resp, 0, sizeof resp);
@@ -293,8 +315,8 @@ static void control(HvVirtioGpu *g, HvVirtqElem *e) {
     case CMD_SET_SCANOUT: code = cmd_set_scanout(g, c); break;
     case CMD_TRANSFER_TO_HOST_2D: code = cmd_transfer(g, c); break;
     case CMD_RESOURCE_FLUSH:
-        /* The presenter compares frames itself; nothing to do but answer. */
         code = find(g, rd32(c + HDR + 16)) ? RESP_OK_NODATA : RESP_ERR_INVALID_RESOURCE_ID;
+        if (code == RESP_OK_NODATA) hv_fb_display_mark_dirty(g->fb);
         break;
     case CMD_GET_CAPSET_INFO:
         code = RESP_OK_CAPSET_INFO;
@@ -343,13 +365,18 @@ static void cursor(HvVirtioGpu *g, HvVirtqElem *e) {
 static void notify(HvVirtio *v, int q) {
     HvVirtioGpu *g = v->dev;
     if (g->log > 1) fprintf(stderr, "virtio-gpu: notify queue %d\n", q);
-    static HvVirtqElem e;
+    /* Two vCPUs notify at display-driver init. A shared element corrupts the response
+       address and the guest dies on the frame before the desktop. */
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu);
+    HvVirtqElem e;
     int any = 0;
     while (hv_virtq_pop(v, q, &e) > 0) {
         if (q == CTRLQ) control(g, &e);
         else cursor(g, &e);
         any = 1;
     }
+    pthread_mutex_unlock(&mu);
     if (any) hv_virtio_interrupt(v);
 }
 

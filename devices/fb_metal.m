@@ -314,7 +314,8 @@ static int sync_shadow(uint8_t *shadow, const uint8_t *px, uint32_t w, uint32_t 
                                  bytesPerRow:HV_FB_CURSOR_SIZE * 4];
         }
 
-        if (!texture || texW != w || texH != h) {
+        BOOL newTex = !texture || texW != w || texH != h;
+        if (newTex) {
             MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
                                                                                           width:w
                                                                                          height:h
@@ -338,7 +339,9 @@ static int sync_shadow(uint8_t *shadow, const uint8_t *px, uint32_t w, uint32_t 
         }
 
         uint32_t y0 = 0, y1 = 0;
-        if (sync_shadow(shadow, px, w, h, stride, &y0, &y1)) {
+        /* Once the adapter owns the picture, only a flush changes it. Skip the full compare. */
+        int copy = newTex || !hv_fb_display_scanout_on(fb) || hv_fb_display_take_dirty(fb);
+        if (copy && sync_shadow(shadow, px, w, h, stride, &y0, &y1)) {
             [texture replaceRegion:MTLRegionMake2D(0, y0, w, y1 - y0)
                        mipmapLevel:0
                          withBytes:shadow + (size_t)y0 * w * 4
