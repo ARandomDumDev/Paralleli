@@ -547,7 +547,7 @@ static int rndis_queue_response(HvXhci *x, const uint8_t *response, uint32_t len
     uint32_t slot = x->rndis_response_tail++ % 8;
     memcpy(x->rndis_responses[slot], response, len);
     x->rndis_response_len[slot] = (uint16_t)len;
-    x->rndis_notify_pending = 1;
+    x->rndis_notify_pending++;
     hv_machine_wake(x->m);
     return 1;
 }
@@ -827,7 +827,9 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         if (len > max) return -1; /* do not consume a truncated RNDIS message */
         memcpy(out, x->rndis_responses[slot], (size_t)len);
         x->rndis_response_head++;
-        if (x->rndis_response_head != x->rndis_response_tail) x->rndis_notify_pending = 1;
+        /* A response read before its notification went out no longer needs one. */
+        int unread = (uint8_t)(x->rndis_response_tail - x->rndis_response_head);
+        if (x->rndis_notify_pending > unread) x->rndis_notify_pending = unread;
         return len;
     } else if (type == 0x81 && req == 10) { /* GET_INTERFACE */
         uint8_t interface = setup[4];
@@ -1307,10 +1309,9 @@ static void run_rndis_in(HvXhci *x, int slot) {
 }
 
 static void run_rndis_notify(HvXhci *x, int slot) {
-    if (x->rndis_response_head == x->rndis_response_tail) {
-        x->rndis_notify_pending = 0;
-        return;
-    }
+    /* One RESPONSE_AVAILABLE per queued response. Repeating it until the response is read completes
+       every interrupt URB the guest reposts, an interrupt storm that hangs Windows while it boots. */
+    if (!x->rndis_notify_pending) return;
     HvXhciRing *r = &x->slots[slot].ep[7];
     if (rndis_td_room(x, r) < 0) return;
     uint32_t trb[4];
@@ -1359,7 +1360,7 @@ static void run_rndis_notify(HvXhci *x, int slot) {
         }
         break;
     }
-    x->rndis_notify_pending = x->rndis_response_head != x->rndis_response_tail;
+    if (sent) x->rndis_notify_pending--;
 }
 
 static void run_ep_in(HvXhci *x) {
